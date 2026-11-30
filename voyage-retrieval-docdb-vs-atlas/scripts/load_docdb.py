@@ -30,10 +30,24 @@ PROGRESS = ROOT / ".cache" / "load_docdb_progress.json"
 BATCH = 64
 
 
+def ensure_corpus() -> None:
+    """Generate the synthetic corpus if data/generated/ is missing (it is
+    gitignored, so a fresh clone does not have it)."""
+    marker = ROOT / "data" / "generated" / "agronomy.jsonl"
+    if marker.exists():
+        return
+    import subprocess
+
+    print("data/generated/ missing — running data/generate_corpus.py ...")
+    subprocess.run([sys.executable, str(ROOT / "data" / "generate_corpus.py")],
+                   check=True)
+
+
 def load_corpus(cfg):
     """Load corpus docs (synthetic or mapped local export)."""
     if cfg.data_source == "local_export":
         return load_local_export(cfg)
+    ensure_corpus()
     docs = {}
     for name in DOCDB_COLLECTIONS:
         docs[name] = [json.loads(l) for l in open(ROOT / "data" / "generated" / f"{name}.jsonl")]

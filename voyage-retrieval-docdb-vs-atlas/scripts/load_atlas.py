@@ -80,12 +80,13 @@ def main() -> int:
     db = client[cfg.atlas_database]
 
     # 1. Load raw text (synthetic or local export via field mapping)
-    if cfg.data_source == "local_export":
-        sys.path.insert(0, str(ROOT / "scripts"))
-        from load_docdb import load_local_export
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from load_docdb import ensure_corpus, load_local_export
 
+    if cfg.data_source == "local_export":
         corpus = load_local_export(cfg)
     else:
+        ensure_corpus()
         corpus = {
             name: [json.loads(l) for l in open(ROOT / "data" / "generated" / f"{name}.jsonl")]
             for name in DOCDB_COLLECTIONS

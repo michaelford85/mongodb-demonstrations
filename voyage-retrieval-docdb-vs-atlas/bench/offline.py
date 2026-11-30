@@ -30,6 +30,14 @@ class OfflineAdapter(BaseAdapter):
     def __init__(self, config: Config, scenario: int):
         self.config = config
         self.scenario = scenario
+        marker = ROOT / "data" / "generated" / "agronomy.jsonl"
+        if not marker.exists():
+            import subprocess
+            import sys
+
+            print("data/generated/ missing — running data/generate_corpus.py ...")
+            subprocess.run([sys.executable, str(ROOT / "data" / "generate_corpus.py")],
+                           check=True)
         corpus = {}
         for name in ("agronomy", "products", "articles"):
             corpus[name] = [
