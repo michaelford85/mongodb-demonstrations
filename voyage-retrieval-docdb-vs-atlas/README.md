@@ -163,6 +163,12 @@ defaults. Highlights:
 cd voyage-retrieval-docdb-vs-atlas
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env    # fill in; SCENARIOS=0,1,2 needs no Atlas variables
+
+# Only for the hf: baseline (Scenario 0-1 with DOCDB_BASELINE_EMBEDDING_MODEL
+# =hf:intfloat/multilingual-e5-large-instruct): install the local-model extra.
+# It needs ~2 GB RAM — on the default t3.small runner prefer t3.medium, or
+# switch the baseline to openai:text-embedding-3-small instead.
+pip install -r requirements-baseline.txt
 ```
 
 ### AWS infrastructure (Scenarios 0–2)
