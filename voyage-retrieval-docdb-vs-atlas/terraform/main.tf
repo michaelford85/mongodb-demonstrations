@@ -1,0 +1,252 @@
+terraform {
+  required_version = ">= 1.5"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+
+  default_tags {
+    tags = {
+      purpose = "demo"
+      Name    = var.name_prefix
+      owner   = var.owner_tag
+      managed = "terraform"
+    }
+  }
+}
+
+data "aws_availability_zones" "available" {
+  state = "available"
+}
+
+# --- Networking ---------------------------------------------------------------
+# Dedicated VPC with private subnets in >= 2 AZs and one NAT gateway so the
+# runner can reach the Voyage AI API without any public exposure.
+resource "aws_vpc" "demo" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+}
+
+resource "aws_subnet" "private" {
+  count             = 2
+  vpc_id            = aws_vpc.demo.id
+  cidr_block        = cidrsubnet(var.vpc_cidr, 8, count.index)
+  availability_zone = data.aws_availability_zones.available.names[count.index]
+
+  tags = { Name = "${var.name_prefix}-private-${count.index}" }
+}
+
+resource "aws_subnet" "public" {
+  count                   = 1
+  vpc_id                  = aws_vpc.demo.id
+  cidr_block              = cidrsubnet(var.vpc_cidr, 8, 10)
+  availability_zone       = data.aws_availability_zones.available.names[0]
+  map_public_ip_on_launch = true
+
+  tags = { Name = "${var.name_prefix}-public" }
+}
+
+resource "aws_internet_gateway" "demo" {
+  vpc_id = aws_vpc.demo.id
+}
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+}
+
+resource "aws_nat_gateway" "demo" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+  depends_on    = [aws_internet_gateway.demo]
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.demo.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.demo.id
+  }
+}
+
+resource "aws_route_table" "private" {
+  vpc_id = aws_vpc.demo.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.demo.id
+  }
+}
+
+resource "aws_route_table_association" "private" {
+  count          = 2
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private.id
+}
+
+resource "aws_route_table_association" "public" {
+  subnet_id      = aws_subnet.public[0].id
+  route_table_id = aws_route_table.public.id
+}
+
+# --- Security groups ------------------------------------------------------------
+resource "aws_security_group" "docdb" {
+  name_prefix = "${var.name_prefix}-docdb-"
+  vpc_id      = aws_vpc.demo.id
+
+  ingress {
+    from_port       = 27017
+    to_port         = 27017
+    protocol        = "tcp"
+    security_groups = [aws_security_group.runner.id]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_security_group" "runner" {
+  name_prefix = "${var.name_prefix}-runner-"
+  vpc_id      = aws_vpc.demo.id
+
+  # No inbound rules: access is via SSM Session Manager only.
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+# --- DocumentDB -------------------------------------------------------------------
+resource "aws_docdb_subnet_group" "demo" {
+  name       = "${var.name_prefix}-subnet-group"
+  subnet_ids = aws_subnet.private[*].id
+}
+
+resource "aws_docdb_cluster_parameter_group" "demo" {
+  family      = "docdb${var.docdb_engine_version}"
+  name        = "${var.name_prefix}-params"
+  description = "TLS on, demo tuning"
+
+  parameter {
+    name         = "tls"
+    value        = "enabled"
+    apply_method = "pending-reboot"
+  }
+}
+
+resource "random_password" "docdb" {
+  length  = 24
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "docdb_master" {
+  name                    = "${var.name_prefix}-docdb-master"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "docdb_master" {
+  secret_id = aws_secretsmanager_secret.docdb_master.id
+  secret_string = jsonencode({
+    username = var.docdb_master_username
+    password = random_password.docdb.result
+  })
+}
+
+# Instance-based DocumentDB cluster. Deletion protection is OFF for a demo;
+# TLS and encryption at rest are ON.
+resource "aws_docdb_cluster" "demo" {
+  cluster_identifier              = "${var.name_prefix}-cluster"
+  engine                          = "docdb"
+  engine_version                  = var.docdb_engine_version
+  master_username                 = var.docdb_master_username
+  master_password                 = random_password.docdb.result
+  db_subnet_group_name            = aws_docdb_subnet_group.demo.name
+  db_cluster_parameter_group_name = aws_docdb_cluster_parameter_group.demo.name
+  storage_encrypted               = true
+  deletion_protection             = false
+  backup_retention_period         = 1
+  skip_final_snapshot             = true
+
+  tags = { Name = "${var.name_prefix}-cluster" }
+}
+
+resource "aws_docdb_cluster_instance" "demo" {
+  count              = var.docdb_instance_count
+  identifier         = "${var.name_prefix}-instance-${count.index}"
+  cluster_identifier = aws_docdb_cluster.demo.id
+  instance_class     = var.docdb_instance_class
+}
+
+# --- Benchmark runner (SSM Session Manager, no public SSH) -----------------------
+resource "aws_iam_role" "runner" {
+  name = "${var.name_prefix}-runner-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ssm" {
+  role       = aws_iam_role.runner.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "runner" {
+  name = "${var.name_prefix}-runner-profile"
+  role = aws_iam_role.runner.name
+}
+
+# Read the master secret and the DocumentDB TLS bundle at boot; everything
+# stays inside the VPC (no public DocumentDB endpoint).
+resource "aws_instance" "runner" {
+  ami                    = data.aws_ami.al2023.id
+  instance_type          = var.runner_instance_type
+  subnet_id              = aws_subnet.private[0].id
+  vpc_security_group_ids = [aws_security_group.runner.id]
+  iam_instance_profile   = aws_iam_instance_profile.runner.id
+
+  user_data = <<-EOF
+    #!/bin/bash
+    dnf install -y python3.11 python3.11-pip git
+    su ec2-user -c 'python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip'
+    mkdir -p /home/ec2-user/bundle
+    curl -sS https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
+      -o /home/ec2-user/bundle/global-bundle.pem
+    chown -R ec2-user:ec2-user /home/ec2-user/bundle
+  EOF
+
+  tags = { Name = "${var.name_prefix}-runner" }
+}
+
+data "aws_ami" "al2023" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}

@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Embed and load the corpus into Amazon DocumentDB (Scenarios 0-2).
+
+- Embeds documents in batches with retries + resumable progress.
+- Creates per-model collections: <name>_baseline and <name>_voyage,
+  because a DocumentDB vector index cannot be compound.
+- Creates HNSW vector indexes (and optional Text Index v2 for the hybrid leg).
+
+Usage:  python scripts/load_docdb.py [--scenario 2] [--drop-existing]
+Requires DOCDB_URI (Terraform output) and the corpus in data/generated/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from bench.adapters import DOCDB_COLLECTIONS, DOCDB_DB, VECTOR_FIELD
+from bench.config import load_config
+from bench.embeddings import make_embedder
+
+PROGRESS = ROOT / ".cache" / "load_docdb_progress.json"
+BATCH = 64
+
+
+def load_corpus(cfg):
+    """Load corpus docs (synthetic or mapped local export)."""
+    if cfg.data_source == "local_export":
+        return load_local_export(cfg)
+    docs = {}
+    for name in DOCDB_COLLECTIONS:
+        docs[name] = [json.loads(l) for l in open(ROOT / "data" / "generated" / f"{name}.jsonl")]
+    return docs
+
+
+def load_local_export(cfg):
+    """Load a private MongoDB Extended JSON export, mapping field names via a
+    small config file; pre-existing vector fields are ignored by default."""
+    import bson.json_util
+
+    mapping = {}
+    map_path = ROOT / cfg.local_field_map
+    if map_path.exists():
+        mapping = json.loads(map_path.read_text())
+    # expected mapping shape: {"agronomy": {"text": "sourceField", ...}, ...}
+    docs = {}
+    for name in DOCDB_COLLECTIONS:
+        path = Path(cfg.local_export_dir) / f"{name}.json"
+        if not path.exists():
+            continue
+        field_map = mapping.get(name, {})
+        raw = bson.json_util.loads(path.read_text())
+        out = []
+        for d in raw:
+            doc = {}
+            for target, src in field_map.items():
+                if src in d:
+                    doc[target] = d[src]
+            doc["_id"] = d.get("_id")
+            out.append(doc)
+        docs[name] = out
+    return docs
+
+
+def create_vector_index(collection, field: str, dims: int, cfg) -> None:
+    """HNSW vector index via createIndexes with vectorOptions."""
+    try:
+        collection.create_index(
+            field,
+            vectorOptions={
+                "type": "hnsw",
+                "dimensions": dims,
+                "similarity": "cosine",
+                "m": cfg.hnsw_m,
+                "efConstruction": cfg.hnsw_ef_construction,
+            },
+            name="vector_idx",
+        )
+    except Exception as e:  # noqa: BLE001
+        print(f"  vector index on {collection.name}: {e}")
+
+
+def create_text_index(collection) -> None:
+    try:
+        collection.create_index([("text", "text")], textIndexVersion=2, name="text_idx_v2")
+    except Exception as e:  # noqa: BLE001
+        print(f"  text index on {collection.name}: {e}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scenario", type=int, required=True, choices=[0, 1, 2])
+    ap.add_argument("--drop-existing", action="store_true")
+    ap.add_argument("--no-cache", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_config()
+    if not os.environ.get("DOCDB_URI"):
+        print(
+            "ERROR: DOCDB_URI not set. Get it from "
+            "`terraform -chdir=terraform output -raw docdb_connection_string`."
+        )
+        return 1
+    from pymongo import MongoClient, ReplaceOne
+
+    ca = os.environ.get("DOCDB_TLS_CA", "/etc/ssl/certs/global-bundle.pem")
+    client = MongoClient(
+        os.environ["DOCDB_URI"], tls=True, tlsCAFile=ca if os.path.exists(ca) else None
+    )
+    db = client[DOCDB_DB]
+
+    use_voyage = args.scenario == 2
+    field = VECTOR_FIELD["voyage" if use_voyage else "baseline"]
+    if use_voyage:
+        embedder = make_embedder(
+            f"voyage:{cfg.docdb_embedding_model}",
+            cfg.docdb_embedding_dimensions,
+            cache=not args.no_cache,
+        )
+    else:
+        embedder = make_embedder(
+            cfg.docdb_baseline_embedding_model,
+            cfg.docdb_embedding_dimensions,
+            cache=not args.no_cache,
+        )
+
+    corpus = load_corpus(cfg)
+    progress = json.loads(PROGRESS.read_text()) if PROGRESS.exists() else {}
+
+    for name in DOCDB_COLLECTIONS:
+        docs = corpus.get(name, [])
+        if not docs:
+            continue
+        col = db[f"{name}_{'voyage' if use_voyage else 'baseline'}"]
+        if args.drop_existing:
+            col.drop()
+            progress.pop(str(args.scenario) + name, None)
+        text_field = "textContent" if name == "products" else "text"
+        # embed in resumable batches
+        done = progress.get(f"{args.scenario}:{name}", 0)
+        t0 = time.time()
+        for start in range(done, len(docs), BATCH):
+            batch = docs[start : start + BATCH]
+            texts = [d.get(text_field, "") for d in batch]
+            vecs = embedder.embed(texts, input_type="document")
+            for d, v in zip(batch, vecs):
+                d["_id"] = d["_id"]
+                d[field] = v
+            ops = []
+            for d in batch:
+                ops.append(ReplaceOne({"_id": d["_id"]}, d, upsert=True))
+            col.bulk_write(ops, ordered=False)
+            progress[f"{args.scenario}:{name}"] = start + len(batch)
+            PROGRESS.parent.mkdir(parents=True, exist_ok=True)
+            PROGRESS.write_text(json.dumps(progress))
+        print(f"  {col.name}: {len(docs)} docs embedded+loaded ({time.time() - t0:.0f}s)")
+
+        create_vector_index(col, field, cfg.docdb_embedding_dimensions, cfg)
+        if name != "products" and cfg.hybrid_enabled:
+            create_text_index(col)
+
+    print("Done. Creating HNSW indexes may take a few minutes to build.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

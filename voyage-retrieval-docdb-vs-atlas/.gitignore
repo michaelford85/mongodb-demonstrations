@@ -1,0 +1,19 @@
+.env
+data/generated/
+results/
+local_export/
+.cache/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Terraform — treat state as sensitive
+.terraform/
+.terraform.tfstate.lock.info
+terraform.tfstate
+terraform.tfstate.backup
+terraform.tfstate.d/
+tfplan
+*.tfplan
+tfplan.json
