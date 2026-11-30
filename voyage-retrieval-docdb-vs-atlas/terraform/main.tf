@@ -209,6 +209,27 @@ resource "aws_iam_role_policy_attachment" "ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# Read-only visibility so the runner can diagnose its own connectivity
+# (DocumentDB cluster status and security-group rules). No write permissions.
+resource "aws_iam_role_policy" "diagnostics" {
+  name = "${var.name_prefix}-runner-diagnostics"
+  role = aws_iam_role.runner.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "rds:DescribeDBClusters",
+        "rds:DescribeDBInstances",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSubnets"
+      ]
+      Resource = "*"
+    }]
+  })
+}
+
 resource "aws_iam_instance_profile" "runner" {
   name = "${var.name_prefix}-runner-profile"
   role = aws_iam_role.runner.name
