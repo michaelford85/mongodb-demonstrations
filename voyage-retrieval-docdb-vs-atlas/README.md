@@ -184,12 +184,47 @@ Manager), and a t3.small EC2 runner reached via SSM Session Manager only (no
 public SSH, no public DocumentDB endpoint). Every resource is tagged with
 `NAME_PREFIX`, `OWNER_TAG`, and `purpose=demo`.
 
-On the runner:
+On the runner — **all load and benchmark steps for Scenarios 0–2 run here,
+not on your laptop** (DocumentDB has no public endpoint; its security group
+only accepts port 27017 from the runner):
 
 ```bash
-sudo -u ec2-user -i  # venv prepared by user-data at ~/venv
-export DOCDB_URI="$(terraform output -raw docdb_connection_string)"  # run where tf state is, or use Secrets Manager
+# 1. open a session from your laptop (the only step that runs locally after apply)
+aws ssm start-session --target $(cd terraform && terraform output -raw runner_instance_id)
+
+# ----- everything below runs ON the runner (Amazon Linux 2023) -----
+sudo -su ec2-user
+cd ~   # user-data already prepared ~/venv and the TLS bundle ~/bundle/global-bundle.pem
+
+# 2. get this demo folder onto the runner (it is NOT there yet)
+git clone https://github.com/michaelford85/mongodb-demonstrations.git demo
+cd demo/voyage-retrieval-docdb-vs-atlas
+~/venv/bin/pip install -r requirements.txt
+
+# 3. copy your filled-in .env up from your laptop (or re-create it here):
+#    cp .env.example .env and fill in the same values. The .env is small and
+#    gitignored, so pasting it in a nano session is usually the simplest route.
+
+# 4. point the runner at DocumentDB. The Terraform output only exists where the
+#    state lives (your laptop), so either copy it over or read it from Secrets Manager:
+export DOCDB_URI='mongodb://demoadmin:<password>@voyage-retrieval-demo-cluster.cluster-XXXXXXXX:27017/?tls=true&replicaSet=rs0'
+export DOCDB_TLS_CA=/home/ec2-user/bundle/global-bundle.pem
+#    (the master password is in Secrets Manager under
+#     "<NAME_PREFIX>-docdb-master"; DOCDB_TLS_CA makes load_docdb.py use the RDS bundle)
+
+# 5. preflight, load, and benchmark — from inside the same region/VPC
+~/venv/bin/python -m bench preflight
+~/venv/bin/python scripts/load_docdb.py --scenario 0
+~/venv/bin/python scripts/load_docdb.py --scenario 2 --drop-existing
+~/venv/bin/python -m bench run --scenarios 0,1,2
 ```
+
+`python -m bench run --offline` and the Streamlit dashboard *do* run fine on
+your laptop; only live DocumentDB runs must go through the runner. Copy the
+`results/<timestamp>/` folder back (it is small — use Session Manager port
+forwarding or download it via an S3 bucket you have access to) to view it in
+the dashboard: run `.venv/bin/streamlit run app/app.py` from this folder on
+your laptop and select that run.
 
 Estimated AWS cost: DocumentDB `db.r6g.large` + storage ≈ **$0.28/hr**, NAT
 gateway ≈ **$0.045/hr**, t3.small runner ≈ **$0.021/hr** → roughly **$8–9 per
