@@ -327,6 +327,37 @@ cd ../../atlas-cluster-provisioning && ./teardown.sh # tear down Atlas (if you o
   prices them from `bench/pricing.json` (with "last verified" date and doc
   links). Infrastructure cost is a manual slot in the same file.
 
+## Troubleshooting (from real runs)
+
+* **`ServerSelectionTimeoutError` / port 27017 blocked from the runner, cluster
+  reports `available`** — check the DocumentDB security group's ingress rule
+  directly, by ID (security-group-to-security-group references can be lost
+  when an apply replaces the runner instance/SG):
+  ```bash
+  aws ec2 describe-security-groups --group-ids <docdb-sg-id> \
+    --query 'SecurityGroups[0].[VpcId, IpPermissions]' --output json
+  ```
+  It must show `tcp/27017` sourced from the runner SG. If missing, repair and
+  then run `./tf.sh apply` to reconcile state:
+  ```bash
+  aws ec2 authorize-security-group-ingress --group-id <docdb-sg-id> \
+    --protocol tcp --port 27017 --source-group <runner-sg-id>
+  ```
+  Also verify DocumentDB *instance* status (not just the cluster) is
+  `available`, and that the cluster endpoint resolves inside the VPC CIDR.
+* **`pip install sentence-transformers` fills the disk** — pip pulled the
+  CUDA torch build (~7 GB). Install CPU-only torch first (see
+  `requirements-baseline.txt`); the runner root volume defaults to 20 GB
+  (`RUNNER_ROOT_VOLUME_GB`).
+* **Fresh clone has no corpus** — `data/generated/` is gitignored;
+  `load_docdb.py`, `load_atlas.py`, and the offline adapter auto-run
+  `data/generate_corpus.py` when it is missing.
+* **Cannot clone on the runner / permission denied** — `sudo -su ec2-user`
+  keeps the previous working directory; use `su - ec2-user` or `cd ~` first.
+* **`ec2-user` cannot run `aws docdb describe-*` on the runner** — the role
+  only has read-only describe permissions added for diagnostics; re-`apply`
+  if the role predates commit `7e89f46`.
+
 ## Known limitations
 
 * `$rerank` is a Preview-stage feature requiring MongoDB 9.0+ and a
