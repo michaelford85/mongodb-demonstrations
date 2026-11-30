@@ -34,9 +34,15 @@ variable "docdb_master_username" {
 }
 
 variable "runner_instance_type" {
-  description = "EC2 benchmark runner instance type"
+  description = "EC2 benchmark runner instance type. t3.small has 2 GB RAM — the hf: baseline (E5) needs ~2 GB at load time, so prefer t3.medium for Scenarios 0-1."
   type        = string
   default     = "t3.small"
+}
+
+variable "runner_root_volume_gb" {
+  description = "Runner root EBS volume size in GB. The CPU-only torch wheel needs ~3 GB installed; 8 GB (EC2 default) is too small for the hf: baseline."
+  type        = number
+  default     = 20
 }
 
 variable "name_prefix" {

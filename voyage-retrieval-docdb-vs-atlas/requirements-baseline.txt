@@ -1,8 +1,11 @@
 # Optional extras for the hf: baseline embedding provider (Scenario 0-1 with
 # DOCDB_BASELINE_EMBEDDING_MODEL=hf:intfloat/multilingual-e5-large-instruct).
-# Not installed by default because it pulls in torch (~200 MB CPU wheel) and
+# Not installed by default because it pulls in torch (~200 MB CPU wheel, but
+# ~7 GB if pip grabs the CUDA build — install torch FIRST from the CPU index) and
 # needs ~2 GB RAM at load time. Install with:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   pip install -r requirements-baseline.txt
+# The Terraform runner uses a 20 GB root volume (RUNNER_ROOT_VOLUME_GB) to fit this.
 # Alternative: set DOCDB_BASELINE_EMBEDDING_MODEL=openai:text-embedding-3-small
 # and this file is not needed.
 sentence-transformers>=3.0.0

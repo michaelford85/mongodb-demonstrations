@@ -223,6 +223,13 @@ resource "aws_instance" "runner" {
   vpc_security_group_ids = [aws_security_group.runner.id]
   iam_instance_profile   = aws_iam_instance_profile.runner.id
 
+  # The default 8 GB root volume is too small for torch + model weights when
+  # the hf: baseline provider is installed; size it via RUNNER_ROOT_VOLUME_GB.
+  root_block_device {
+    volume_size = var.runner_root_volume_gb
+    volume_type = "gp3"
+  }
+
   user_data = <<-EOF
     #!/bin/bash
     dnf install -y python3.11 python3.11-pip git
