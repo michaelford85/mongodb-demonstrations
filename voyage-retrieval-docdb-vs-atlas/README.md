@@ -226,19 +226,45 @@ export DOCDB_TLS_CA=/home/ec2-user/bundle/global-bundle.pem
 ```
 
 `python -m bench run --offline` and the Streamlit dashboard *do* run fine on
-your laptop; only live DocumentDB runs must go through the runner. Copy the
-`results/<timestamp>/` folder back (it is small — use Session Manager port
-forwarding or download it via an S3 bucket you have access to) to view it in
-the dashboard: run `.venv/bin/streamlit run app/app.py` from this folder on
-your laptop and select that run.
+your laptop; only live DocumentDB runs must go through the runner.
+
+### First-time run on the runner (the smooth path)
+
+Everything below runs **on the runner**, in this order — each step depends on
+the previous one being complete:
+
+```bash
+su - ec2-user                                   # lands in /home/ec2-user (writable)
+git clone https://github.com/michaelford85/mongodb-demonstrations.git demo --branch devel
+cd demo/voyage-retrieval-docdb-vs-atlas
+cp .env.example .env && nano .env               # include DOCDB_URI + DOCDB_TLS_CA (see README top)
+~/venv/bin/pip install -r requirements.txt
+~/venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu  # CPU wheel FIRST
+~/venv/bin/pip install -r requirements-baseline.txt             # only for the hf: baseline
+python -m bench preflight
+python scripts/load_docdb.py --scenario 0       # embeds, uploads, creates HNSW indexes,
+                                                # and WAITS until each index serves queries
+python scripts/load_docdb.py --scenario 2       # Voyage API — a few minutes
+python -m bench run --scenarios 0,1,2
+```
+
+Notes that save an hour:
+
+* Long jobs: run with `nohup ... > load0.log 2>&1 &` and `tail -f load0.log`.
+  The SSM session dies after ~20 min idle (input counts, output doesn't); a
+  `nohup`'d job survives. Raise the idle timeout in Systems Manager →
+  Session Manager → Preferences if you want longer interactive sessions.
+* `load_docdb.py` checkpoints progress every 64 docs and caches every
+  embedding, so re-runs resume instead of re-billing.
+* If the first benchmark returns all-zero metrics at ~2 ms latency, the vector
+  index was not ready (older clones) or collections are empty — the loader now
+  waits for the index automatically; verify with `mongosh` (installed on the
+  runner by user-data):
+  `mongosh "$DOCDB_URI" --tlsCAFile ~/bundle/global-bundle.pem --eval 'db.getSiblingDB("voyage_retrieval_demo").agronomy_baseline.countDocuments({})'`
 
 Estimated AWS cost: DocumentDB `db.r6g.large` + storage ≈ **$0.28/hr**, NAT
 gateway ≈ **$0.045/hr**, t3.xlarge runner ≈ **$0.166/hr** → roughly **$10–11 per
-day** plus data transfer. Tear down with:
-
-```bash
-cd terraform && ./tf.sh destroy
-```
+day** plus data transfer.
 
 ### Atlas (Scenario 3 only)
 
@@ -293,18 +319,26 @@ reproducible from the recorded config.
 ### Getting results off the runner
 
 The Terraform creates a `<name_prefix>-results-<account_id>` S3 bucket the
-runner can write to. On the runner:
+runner can write to (no SSH needed — there is none).
+
+**On the runner** (set BUCKET in every new shell, or add it to `.env`):
 
 ```bash
 BUCKET=voyage-retrieval-demo-results-$(aws sts get-caller-identity --query Account --output text)
 aws s3 sync results/ s3://$BUCKET/results/
 ```
 
-Then on your laptop (same region default profile):
+**On your laptop** (same region default profile):
 
 ```bash
-aws s3 sync s3://voyage-retrieval-demo-results-<account_id>/results/ results/
+BUCKET=voyage-retrieval-demo-results-980128770015   # your account id; or: aws s3 ls | grep voyage-retrieval
+aws s3 sync s3://$BUCKET/results/ results/
+streamlit run app/app.py                            # select the new run in the dropdown
 ```
+
+One-off alternative for a single folder: on the runner,
+`tar czf /tmp/results.tgz -C ~/demo/voyage-retrieval-docdb-vs-atlas results`,
+then `aws s3 cp /tmp/results.tgz s3://<any-bucket-you-own>/` and untar locally.
 
 ## Verification checklist
 
@@ -316,15 +350,56 @@ aws s3 sync s3://voyage-retrieval-demo-results-<account_id>/results/ results/
 .venv/bin/streamlit run app/app.py       # dashboard loads the offline run
 ```
 
-## Cleanup
+## Cleanup / teardown
+
+Order matters — stop the hourly cost first, then the stateful services.
+
+**1. Copy any results you want to keep off the runner** (see "Getting results
+off the runner" above) — destroying the stack deletes the results bucket.
+
+**2. Tear down AWS (from your laptop, `terraform/`):**
 
 ```bash
-.venv/bin/python scripts/cleanup_demo.py --confirm   # drops ONLY demo-owned
-    # collections/indexes in DocumentDB `voyage_retrieval_demo` and the Atlas
-    # demo database, plus local generated data, caches, results. Never touches
-    # the Atlas cluster.
-cd terraform && ./tf.sh destroy                      # tear down AWS
-cd ../../atlas-cluster-provisioning && ./teardown.sh # tear down Atlas (if you own it)
+cd terraform
+./tf.sh destroy        # type "yes". Takes ~10 min: DocumentDB cluster and the
+                       # NAT gateway are the slow parts.
+```
+
+* `skip_final_snapshot = true` — no snapshot charges; `aws_default_security_group`
+  owns the DB access rules, so its deletion revokes them cleanly (no
+  `DependencyViolation`).
+* The Secrets Manager master-password secret has `recovery_window_in_days = 0`
+  — deleted immediately.
+* If you previously added **manual** SG rules (e.g. following older
+  troubleshooting steps), the runner SG may fail with `DependencyViolation`.
+  Fix: revoke the referencing rule, then re-run `./tf.sh destroy` (idempotent
+  — it cleans up whatever state remains). See Troubleshooting below.
+
+**3. Tear down Atlas (only if you provisioned it for Scenario 3):**
+
+```bash
+cd ../../atlas-cluster-provisioning
+./teardown.sh          # prompts you to type the cluster name to confirm
+```
+
+**4. Verify nothing is left billing (laptop):**
+
+```bash
+aws docdb describe-db-clusters --query 'DBClusters[].[DBClusterIdentifier,Status]' --output text
+aws ec2 describe-instances --filters "Name=tag:purpose,Values=demo" \
+  --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+aws ec2 describe-nat-gateways --filter "Name=tag:Name,Values=voyage-retrieval-demo*" \
+  --query 'NatGateways[].[NatGatewayId,State]' --output text   # "deleting" is fine
+aws s3 ls | grep voyage-retrieval                               # results bucket should be gone
+```
+
+**5. Local leftovers (laptop, optional):**
+
+```bash
+.venv/bin/python scripts/cleanup_demo.py --confirm   # deletes local generated
+    # data, embedding caches, and results. Also drops demo-owned collections in
+    # DocumentDB/Atlas if reachable (they won't be after destroy; it warns and
+    # continues). NEVER touches the Atlas cluster itself.
 ```
 
 ## Interpreting results

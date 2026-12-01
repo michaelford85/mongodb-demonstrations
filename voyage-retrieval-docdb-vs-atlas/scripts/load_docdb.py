@@ -113,6 +113,31 @@ def create_text_index(collection) -> None:
         print(f"  text index on {collection.name}: {e}")
 
 
+def wait_vector_index_ready(collection, field: str, embedder, timeout_s: int = 600) -> None:
+    """Poll with a test $vectorSearch until the HNSW build is done.
+
+    DocumentDB builds the vector index asynchronously: createIndex returns
+    immediately and queries behave as if the collection were empty until the
+    graph is ready. Benchmarking too early silently scores 0.
+    """
+    print(f"  waiting for {collection.name} HNSW index to serve queries", flush=True)
+    t0 = time.time()
+    vec = embedder.embed(["seed treatment for wheat sowing"], input_type="query")[0]
+    while time.time() - t0 < timeout_s:
+        try:
+            if list(collection.aggregate([{"$vectorSearch": {
+                    "index": "vector_idx", "path": field, "queryVector": vec,
+                    "numCandidates": 100, "limit": 1}}])):
+                print(f"  {collection.name} index ready in {time.time() - t0:.0f}s")
+                return
+        except Exception as e:  # index may still be registering
+            print(f"    (not ready: {e})")
+        time.sleep(10)
+    raise TimeoutError(
+        f"{collection.name} vector index did not serve a query within {timeout_s}s; "
+        "check the index state in the DocumentDB console before benchmarking.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", type=int, required=True, choices=[0, 1, 2])
@@ -191,8 +216,10 @@ def main() -> int:
         create_vector_index(col, field, cfg.docdb_embedding_dimensions, cfg)
         if name != "products" and cfg.hybrid_enabled:
             create_text_index(col)
+        wait_vector_index_ready(col, field, embedder)
 
-    print("Done. Creating HNSW indexes may take a few minutes to build.")
+    print("Done — all collections loaded and their vector indexes are serving queries. "
+          "You can benchmark now.")
     return 0
 
 
