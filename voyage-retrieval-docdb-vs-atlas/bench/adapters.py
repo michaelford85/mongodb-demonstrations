@@ -144,7 +144,7 @@ class DocDBAdapter(BaseAdapter):
         qvec = self.embedder.embed([text], input_type="query")[0]
         timings["query_embedding"] = time.perf_counter() - t0
 
-        col = self.db[self._collection_for_query(query)]
+        col = self.db[self.collections[self._collection_for_query(query)]]
         overfetch = self.overfetch
         if cfg.use_metadata_filters and query.get("filters"):
             overfetch = max(overfetch, cfg.top_k * 10)
