@@ -84,10 +84,15 @@ def load_local_export(cfg):
 
 
 def create_vector_index(collection, field: str, dims: int, cfg) -> None:
-    """HNSW vector index via createIndexes with vectorOptions."""
+    """HNSW vector index via createIndexes with vectorOptions.
+
+    DocumentDB syntax requires the special "vector" key type:
+      db.coll.createIndex({<field>: "vector"}, {vectorOptions: {...}})
+    Passing {<field>: 1} would silently create a plain index instead.
+    """
     try:
         collection.create_index(
-            field,
+            [(field, "vector")],
             vectorOptions={
                 "type": "hnsw",
                 "dimensions": dims,
@@ -95,8 +100,8 @@ def create_vector_index(collection, field: str, dims: int, cfg) -> None:
                 "m": cfg.hnsw_m,
                 "efConstruction": cfg.hnsw_ef_construction,
             },
-            name="vector_idx",
-        )
+            name="vector_idx")
+        print(f"  created HNSW vector index on {collection.name}.{field}")
     except Exception as e:  # noqa: BLE001
         print(f"  vector index on {collection.name}: {e}")
 

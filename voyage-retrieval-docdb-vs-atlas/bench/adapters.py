@@ -167,7 +167,7 @@ class DocDBAdapter(BaseAdapter):
         timings["database"] = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        if self.rerank_model:
+        if self.rerank_model and docs:
             if self._reranker is None:
                 self._reranker = VoyageReranker(model=self.rerank_model)
             cand = docs[: cfg.rerank_candidates]
