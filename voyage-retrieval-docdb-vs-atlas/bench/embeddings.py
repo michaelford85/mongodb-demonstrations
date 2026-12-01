@@ -131,8 +131,18 @@ class HuggingFaceEmbedder(_Cached):
 
     def _load(self):
         if self._model is None:
-            from sentence_transformers import SentenceTransformer  # lazy
-
+            try:
+                from sentence_transformers import SentenceTransformer  # lazy
+            except ModuleNotFoundError as e:
+                raise RuntimeError(
+                    f"The hf: baseline provider needs the optional extra that "
+                    f"provides sentence-transformers. Install it with:\n"
+                    f"  pip install torch --index-url https://download.pytorch.org/whl/cpu\n"
+                    f"  pip install -r requirements-baseline.txt\n"
+                    f"(CPU-only torch first; the default CUDA build is ~7 GB. "
+                    f"Alternatively set DOCDB_BASELINE_EMBEDDING_MODEL="
+                    f"openai:text-embedding-3-small to skip the local model.)"
+                ) from e
             self._model = SentenceTransformer(self.model)
         return self._model
 
