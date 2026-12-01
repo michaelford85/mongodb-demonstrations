@@ -160,7 +160,8 @@ def main() -> int:
         col = db[f"{name}_{'voyage' if use_voyage else 'baseline'}"]
         if args.drop_existing:
             col.drop()
-            progress.pop(str(args.scenario) + name, None)
+            # reset resume state or the loader will skip re-uploading everything
+            progress.pop(f"{args.scenario}:{name}", None)
         text_field = "textContent" if name == "products" else "text"
         # embed in resumable batches
         done = progress.get(f"{args.scenario}:{name}", 0)
