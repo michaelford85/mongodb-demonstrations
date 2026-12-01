@@ -330,11 +330,16 @@ cd ../../atlas-cluster-provisioning && ./teardown.sh # tear down Atlas (if you o
 ## Troubleshooting (from real runs)
 
 * **`ServerSelectionTimeoutError` / port 27017 blocked from the runner, cluster
-  reports `available`** — check the DocumentDB security group's ingress rule
-  directly, by ID (security-group-to-security-group references can be lost
-  when an apply replaces the runner instance/SG):
+  reports `available`** — DocumentDB instances always inherit the VPC **default**
+  security group (the provider's `aws_docdb_cluster` resource has no SG
+  argument). This demo therefore manages the default SG's rules via
+  `aws_default_security_group` (commit `fb03401` and later — apply any commit
+  of that vintage or newer). On older deployments, check the SG the instance
+  actually has and repair its rules:
   ```bash
-  aws ec2 describe-security-groups --group-ids <docdb-sg-id> \
+  aws docdb describe-db-instances \
+    --query 'DBInstances[0].VpcSecurityGroups' --output json   # often the "default" SG
+  aws ec2 describe-security-groups --group-ids <that-sg-id> \
     --query 'SecurityGroups[0].[VpcId, IpPermissions]' --output json
   ```
   It must show `tcp/27017` sourced from the runner SG. If missing, repair and

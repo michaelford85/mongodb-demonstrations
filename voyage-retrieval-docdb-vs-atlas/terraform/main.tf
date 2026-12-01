@@ -97,21 +97,28 @@ resource "aws_route_table_association" "public" {
 }
 
 # --- Security groups ------------------------------------------------------------
-resource "aws_security_group" "docdb" {
-  name_prefix = "${var.name_prefix}-docdb-"
-  vpc_id      = aws_vpc.demo.id
+# NOTE: the AWS provider's aws_docdb_cluster resource has no security-group
+# argument, so DocumentDB instances always inherit the VPC DEFAULT security
+# group. Instead of creating an unattached SG, we manage the default SG's
+# rules here — this is what actually controls access to the cluster.
+# (Managing it also revokes its rules cleanly on destroy, avoiding the
+# DependencyViolation seen when rules are added manually.)
+resource "aws_default_security_group" "default" {
+  vpc_id = aws_vpc.demo.id
 
+  # DocumentDB access: only from the runner SG, on 27017.
   ingress {
+    protocol        = "tcp"
     from_port       = 27017
     to_port         = 27017
-    protocol        = "tcp"
     security_groups = [aws_security_group.runner.id]
   }
 
+  # Outbound everything (Voyage API, package installs, SSM).
   egress {
+    protocol    = "-1"
     from_port   = 0
     to_port     = 0
-    protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }
