@@ -151,7 +151,8 @@ class DocDBAdapter(BaseAdapter):
 
         t0 = time.perf_counter()
         stages = [self._vector_stage(self._collection_for_query(query), qvec)]
-        stages.append({"$addFields": {"score": {"$meta": "vectorSearchScore"}}})
+        # DocumentDB only supports $meta: "textScore"; vector results arrive
+        # in relevance order with no score field, so no $meta stage here.
         if cfg.use_metadata_filters and query.get("filters"):
             match: dict[str, Any] = {}
             if "crop" in query["filters"]:
@@ -205,7 +206,6 @@ class DocDBAdapter(BaseAdapter):
             "reranker": self.rerank_model or "none",
             "pipeline": [
                 self._vector_stage("agronomy_voyage", "<vector>"),
-                {"$addFields": {"score": {"$meta": "vectorSearchScore"}}},
                 {"$match": {"crop": "<filter>"}},
                 {"$limit": self.config.top_k},
             ],
