@@ -290,6 +290,22 @@ Results land in gitignored `results/<timestamp>/`: per-query JSONL,
 snapshot, model names, dimensions, package versions) — so every run is
 reproducible from the recorded config.
 
+### Getting results off the runner
+
+The Terraform creates a `<name_prefix>-results-<account_id>` S3 bucket the
+runner can write to. On the runner:
+
+```bash
+BUCKET=voyage-retrieval-demo-results-$(aws sts get-caller-identity --query Account --output text)
+aws s3 sync results/ s3://$BUCKET/results/
+```
+
+Then on your laptop (same region default profile):
+
+```bash
+aws s3 sync s3://voyage-retrieval-demo-results-<account_id>/results/ results/
+```
+
 ## Verification checklist
 
 ```bash
