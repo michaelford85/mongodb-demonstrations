@@ -344,7 +344,26 @@ cd ../../atlas-cluster-provisioning && ./teardown.sh # tear down Atlas (if you o
     --protocol tcp --port 27017 --source-group <runner-sg-id>
   ```
   Also verify DocumentDB *instance* status (not just the cluster) is
-  `available`, and that the cluster endpoint resolves inside the VPC CIDR.
+  `available`, that the endpoint resolves inside the VPC CIDR, and —
+  importantly — that the instance's `VpcSecurityGroups` is the
+  **Terraform-managed** `*-docdb-*` SG, not the VPC `default` SG (a group
+  named "default" means the cluster missed its managed SG; check
+  `aws docdb describe-db-instances --query 'DBInstances[0].VpcSecurityGroups'`).
+* **`DependencyViolation` when destroying the runner SG** — a manually added
+  ingress rule elsewhere (e.g. the repair above) references the SG. Find and
+  revoke it first, then re-run destroy:
+  ```bash
+  aws ec2 describe-security-groups \
+    --filters Name=ip-permission.group-id,Values=<runner-sg-id> \
+    --query 'SecurityGroups[].[GroupId,GroupName]' --output table
+  RULES=$(aws ec2 describe-security-group-rules \
+    --filters Name=group-id,Values=<referencing-sg-id> \
+    --query "SecurityGroupRules[?ReferencedGroupInfo.GroupId=='<runner-sg-id>'].SecurityGroupRuleId" \
+    --output text)
+  aws ec2 revoke-security-group-ingress --group-id <referencing-sg-id> \
+    --security-group-rule-ids $RULES
+  ./tf.sh destroy
+  ```
 * **`pip install sentence-transformers` fills the disk** — pip pulled the
   CUDA torch build (~7 GB). Install CPU-only torch first (see
   `requirements-baseline.txt`); the runner root volume defaults to 20 GB
