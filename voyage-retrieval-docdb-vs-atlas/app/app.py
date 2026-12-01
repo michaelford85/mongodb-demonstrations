@@ -116,17 +116,16 @@ with tab_dash:
 
     st.subheader("Breakdowns")
     for s in summary:
-        for key, vals in s["breakdowns"].items():
-            st.markdown(f"**Scenario {s['scenario']} — {key}**")
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {"group": k, **{m: round(v, 3) for m, v in d.items()}}
-                        for k, d in vals.items()
-                    ]
-                ),
-                use_container_width=True,
-            )
+        st.markdown(f"**Scenario {s['scenario']}**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"group": k, **{m: round(v, 3) for m, v in d.items()}}
+                    for k, d in s["breakdowns"].items()
+                ]
+            ),
+            use_container_width=True,
+        )
 
     if meta:
         with st.expander("Run configuration (secrets redacted)"):
