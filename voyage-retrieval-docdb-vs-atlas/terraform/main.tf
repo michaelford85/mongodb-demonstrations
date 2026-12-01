@@ -260,7 +260,7 @@ resource "aws_instance" "runner" {
 
   user_data = <<-EOF
     #!/bin/bash
-    dnf install -y python3.11 python3.11-pip git
+    dnf install -y python3.11 python3.11-pip git nmap-ncat
     su ec2-user -c 'python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip'
     mkdir -p /home/ec2-user/bundle
     curl -sS https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
