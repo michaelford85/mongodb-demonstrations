@@ -143,7 +143,12 @@ class HuggingFaceEmbedder(_Cached):
                     "Alternatively set DOCDB_BASELINE_EMBEDDING_MODEL="
                     "openai:text-embedding-3-small to skip the local model.)"
                 ) from e
-            self._model = SentenceTransformer(self.model)
+            # fp16 weights are slow on CPU; force fp32 when the kwarg is supported
+            try:
+                self._model = SentenceTransformer(
+                    self.model, model_kwargs={"dtype": "float32"})
+            except TypeError:
+                self._model = SentenceTransformer(self.model)
         return self._model
 
     def embed(self, texts: list[str], input_type: str = "document") -> list[list[float]]:

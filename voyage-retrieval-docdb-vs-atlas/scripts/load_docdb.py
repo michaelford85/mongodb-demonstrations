@@ -159,6 +159,8 @@ def main() -> int:
         text_field = "textContent" if name == "products" else "text"
         # embed in resumable batches
         done = progress.get(f"{args.scenario}:{name}", 0)
+        if done:
+            print(f"  {col.name}: resuming from doc {done}/{len(docs)}")
         t0 = time.time()
         for start in range(done, len(docs), BATCH):
             batch = docs[start : start + BATCH]
@@ -174,6 +176,10 @@ def main() -> int:
             progress[f"{args.scenario}:{name}"] = start + len(batch)
             PROGRESS.parent.mkdir(parents=True, exist_ok=True)
             PROGRESS.write_text(json.dumps(progress))
+            rate = (start + len(batch) - done) / max(time.time() - t0, 1e-9)
+            eta = (len(docs) - start - len(batch)) / max(rate, 1e-9)
+            print(f"  {col.name}: {start + len(batch)}/{len(docs)} docs "
+                  f"({rate:.1f} docs/s, ETA {eta / 60:.0f} min)", flush=True)
         print(f"  {col.name}: {len(docs)} docs embedded+loaded ({time.time() - t0:.0f}s)")
 
         create_vector_index(col, field, cfg.docdb_embedding_dimensions, cfg)
