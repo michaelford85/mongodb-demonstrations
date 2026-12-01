@@ -166,8 +166,8 @@ cp .env.example .env    # fill in; SCENARIOS=0,1,2 needs no Atlas variables
 
 # Only for the hf: baseline (Scenario 0-1 with DOCDB_BASELINE_EMBEDDING_MODEL
 # =hf:intfloat/multilingual-e5-large-instruct): install the local-model extra.
-# It needs ~2 GB RAM — on the default t3.small runner prefer t3.medium, or
-# switch the baseline to openai:text-embedding-3-small instead.
+# It needs ~2 GB RAM at load time — the default t3.xlarge runner has plenty;
+# on a t3.small/large, switch the baseline to openai:text-embedding-3-small.
 pip install -r requirements-baseline.txt
 ```
 
@@ -186,7 +186,7 @@ What it creates: dedicated VPC (private subnets across 2 AZs + 1 NAT gateway
 for outbound Voyage API calls), security groups, DocumentDB subnet + cluster
 parameter groups, instance-based DocumentDB 8.0 cluster (TLS on, encryption at
 rest, deletion protection off for the demo, master password in Secrets
-Manager), and a t3.small EC2 runner reached via SSM Session Manager only (no
+Manager), and a t3.xlarge EC2 runner reached via SSM Session Manager only (no
 public SSH, no public DocumentDB endpoint). Every resource is tagged with
 `NAME_PREFIX`, `OWNER_TAG`, and `purpose=demo`.
 
@@ -233,7 +233,7 @@ the dashboard: run `.venv/bin/streamlit run app/app.py` from this folder on
 your laptop and select that run.
 
 Estimated AWS cost: DocumentDB `db.r6g.large` + storage ≈ **$0.28/hr**, NAT
-gateway ≈ **$0.045/hr**, t3.small runner ≈ **$0.021/hr** → roughly **$8–9 per
+gateway ≈ **$0.045/hr**, t3.xlarge runner ≈ **$0.166/hr** → roughly **$10–11 per
 day** plus data transfer. Tear down with:
 
 ```bash

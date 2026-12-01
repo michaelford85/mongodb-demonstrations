@@ -34,9 +34,9 @@ variable "docdb_master_username" {
 }
 
 variable "runner_instance_type" {
-  description = "EC2 benchmark runner instance type. t3.small has 2 GB RAM — the hf: baseline (E5) needs ~2 GB at load time, so prefer t3.medium for Scenarios 0-1."
+  description = "EC2 benchmark runner instance type. Defaults to t3.xlarge: the hf: baseline (E5) needs ~2 GB RAM at load time (t3.small is 2 GB, borderline) and 4 vCPUs make CPU embedding roughly 2x faster than t3.small/large."
   type        = string
-  default     = "t3.small"
+  default     = "t3.xlarge"
 }
 
 variable "runner_root_volume_gb" {
