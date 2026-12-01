@@ -216,6 +216,29 @@ resource "aws_iam_role_policy_attachment" "ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# Results bucket: the runner pushes benchmark results here so the laptop-side
+# Streamlit dashboard can read them (no SSH, no SSM file transfer).
+resource "aws_s3_bucket" "results" {
+  bucket        = "${var.name_prefix}-results-${data.aws_caller_identity.current.account_id}"
+  force_destroy = true # demo bucket; results are re-runnable
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_iam_role_policy" "results_sync" {
+  name = "${var.name_prefix}-results-sync"
+  role = aws_iam_role.runner.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3:PutObject", "s3:GetObject", "s3:ListBucket"]
+      Resource = [aws_s3_bucket.results.arn, "${aws_s3_bucket.results.arn}/*"]
+    }]
+  })
+}
+
 # Read-only visibility so the runner can diagnose its own connectivity
 # (DocumentDB cluster status and security-group rules). No write permissions.
 resource "aws_iam_role_policy" "diagnostics" {
