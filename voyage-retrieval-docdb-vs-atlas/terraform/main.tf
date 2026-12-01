@@ -261,15 +261,15 @@ resource "aws_instance" "runner" {
   user_data = <<-EOF
     #!/bin/bash
     dnf install -y python3.11 python3.11-pip git nmap-ncat
-    # mongosh (useful for troubleshooting; DocumentDB-compatible). The package
-    # ships inside the mongodb-org repo for Amazon Linux 2023 as mongodb-mongosh.
-    cat >/etc/yum.repos.d/mongodb-mongosh.repo <<'REPO'
-[mongodb-mongosh]
-name=MongoDB mongosh Repository
-baseurl=https://repo.mongodb.org/yum/amazon/2023/mongodb-org/9.0/x86_64/
+    # mongosh (useful for troubleshooting; DocumentDB-compatible). Ships as
+    # mongodb-mongosh in the mongodb-org repo for Amazon Linux 2023.
+    cat >/etc/yum.repos.d/mongodb-org.repo <<'REPO'
+[mongodb-org]
+name=MongoDB Repository
+baseurl=https://repo.mongodb.org/yum/amazon/2023/mongodb-org/7.0/$basearch/
 gpgcheck=1
 enabled=1
-gpgkey=https://pgp.mongodb.com/server-9.0.asc
+gpgkey=https://pgp.mongodb.com/server-7.0.asc
 REPO
     dnf install -y mongodb-mongosh
     su ec2-user -c 'python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip'
