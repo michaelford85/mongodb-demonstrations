@@ -47,7 +47,11 @@ def index_definitions(cfg) -> dict[str, dict]:
             {"type": "filter", "path": "crop"},
             {"type": "filter", "path": "type"},
         ]
-        out[name] = {"name": f"{name}_autoembed_idx", "definition": {"fields": fields}}
+        out[name] = {
+            "name": f"{name}_autoembed_idx",
+            "type": "vectorSearch",  # default is "search", which needs "mappings"
+            "definition": {"fields": fields},
+        }
     return out
 
 
