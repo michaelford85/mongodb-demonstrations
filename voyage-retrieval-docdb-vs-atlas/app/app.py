@@ -73,17 +73,75 @@ with tab_dash:
         st.stop()
 
     st.subheader("Scenario comparison")
+    meta_cfg = (meta or {}).get("config", {})
+
+    def scenario_label(scn: int) -> str:
+        if scn == 3:
+            emb = f"voyage via autoEmbed ({meta_cfg.get('atlas_embedding_model', '?')})"
+            rr = f"+ $rerank ({meta_cfg.get('atlas_reranker_model', '?')})"
+            return f"3 · {emb} · {rr} · Atlas"
+        emb = ("voyage-4 (client)" if scn == 2 else meta_cfg.get(
+            "docdb_baseline_embedding_model", "baseline"))
+        rr = meta_cfg.get("docdb_reranker_model", "?")
+        rr = "no reranker" if rr == "none" else f"+ rerank {rr} (client)"
+        return f"{scn} · {emb} · {rr} · DocumentDB"
+
+    labels = {s["scenario"]: scenario_label(s["scenario"]) for s in summary}
     rows = []
+    prev = None
     for s in summary:
-        rows.append(
-            {
-                "scenario": s["scenario"],
-                **{f"{k}@K": round(v, 4) for k, v in s["quality"].items()},
-                "p50 total (s)": s["latency"]["total_retrieval"]["p50"],
-                "p95 total (s)": s["latency"]["total_retrieval"]["p95"],
-            }
-        )
-    st.dataframe(pd.DataFrame(rows).set_index("scenario"), use_container_width=True)
+        row = {
+            "scenario": s["scenario"],
+            "setup": labels[s["scenario"]],
+            **{f"{k}@K": round(v, 4) for k, v in s["quality"].items()},
+            "p50 total (s)": s["latency"]["total_retrieval"]["p50"],
+            "p95 total (s)": s["latency"]["total_retrieval"]["p95"],
+        }
+        # Delta vs the previous scenario (0→1→2→3 story) and vs control
+        if prev is not None:
+            row["Δ nDCG vs prev"] = round(
+                s["quality"]["ndcg"] - prev["quality"]["ndcg"], 4)
+            row["Δ Recall vs prev"] = round(
+                s["quality"]["recall"] - prev["quality"]["recall"], 4)
+        prev = s
+        rows.append(row)
+    df = pd.DataFrame(rows).set_index("scenario")
+    ctrl = summary[0]
+    for scn in summary[1:]:
+        df.loc[scn["scenario"], "Δ nDCG vs 0"] = round(
+            scn["quality"]["ndcg"] - ctrl["quality"]["ndcg"], 4)
+        df.loc[scn["scenario"], "Δ Recall vs 0"] = round(
+            scn["quality"]["recall"] - ctrl["quality"]["recall"], 4)
+    st.dataframe(df, use_container_width=True)
+
+    st.subheader("What each step added (Δ vs previous scenario)")
+    st.caption(
+        "Quality columns compare against the immediately preceding scenario — "
+        "0→1 isolates the reranker's contribution, 1→2 isolates the Voyage "
+        "embedding model, 2→3 (when present) isolates moving embedding+rerank "
+        "into Atlas. Latency columns show what that step cost at p95.")
+    step_rows = []
+    prev = None
+    for s in summary:
+        if prev is None:
+            step_rows.append({"step": f"baseline (scenario {s['scenario']})",
+                              "Δ nDCG": 0.0, "Δ Recall": 0.0,
+                              "Δ p95 total (s)": 0.0,
+                              "Δ p95 db+rerank (s)": 0.0})
+        else:
+            step_rows.append({
+                "step": f"s{prev['scenario']} → s{s['scenario']}",
+                "Δ nDCG": round(s["quality"]["ndcg"] - prev["quality"]["ndcg"], 4),
+                "Δ Recall": round(s["quality"]["recall"] - prev["quality"]["recall"], 4),
+                "Δ p95 total (s)": round(
+                    s["latency"]["total_retrieval"]["p95"]
+                    - prev["latency"]["total_retrieval"]["p95"], 4),
+                "Δ p95 db+rerank (s)": round(
+                    s["latency"].get("db_plus_rerank", {}).get("p95", 0)
+                    - prev["latency"].get("db_plus_rerank", {}).get("p95", 0), 4),
+            })
+        prev = s
+    st.dataframe(pd.DataFrame(step_rows), use_container_width=True, hide_index=True)
 
     st.subheader("Latency percentiles by stage")
     lat_rows = []
