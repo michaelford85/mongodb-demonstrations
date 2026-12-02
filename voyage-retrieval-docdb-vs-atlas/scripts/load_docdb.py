@@ -130,7 +130,7 @@ def wait_vector_index_ready(collection, field: str, embedder, timeout_s: int = 6
                     "numCandidates": 100, "limit": 1}}])):
                 print(f"  {collection.name} index ready in {time.time() - t0:.0f}s")
                 return
-        except Exception as e:  # index may still be registering
+        except Exception as e:  # noqa: BLE001 — index may still be registering
             print(f"    (not ready: {e})")
         time.sleep(10)
     raise TimeoutError(
