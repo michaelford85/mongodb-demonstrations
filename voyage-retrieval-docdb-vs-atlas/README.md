@@ -478,6 +478,21 @@ aws s3 ls | grep voyage-retrieval                               # results bucket
   ```
   Also check for orphan ENIs if no referrer is found:
   `aws ec2 describe-network-interfaces --filters Name=group-id,Values=$SG`.
+* **Runner booted without pip/git (`~/venv` missing, cloud-init
+  `scripts-user` failed at boot)** — user-data ran before the NAT gateway was
+  serving outbound traffic, so `dnf` failed on first boot (fixed in
+  commit `4907991`: user-data now waits for outbound connectivity and retries
+  each install). Recover an affected runner manually:
+  ```bash
+  sudo dnf install -y python3.11 python3.11-pip git nmap-ncat
+  python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip
+  mkdir -p ~/bundle
+  curl -sS https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
+    -o ~/bundle/global-bundle.pem
+  ```
+  (mongosh optional — see the repo setup in `terraform/main.tf` user-data.)
+  Diagnose with `cloud-init status` and
+  `sudo tail -40 /var/log/cloud-init-output.log`.
 * **`pip install sentence-transformers` fills the disk** — pip pulled the
   CUDA torch build (~7 GB). Install CPU-only torch first (see
   `requirements-baseline.txt`); the runner root volume defaults to 20 GB
