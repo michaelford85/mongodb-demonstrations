@@ -283,7 +283,16 @@ resource "aws_instance" "runner" {
 
   user_data = <<-EOF
     #!/bin/bash
-    dnf install -y python3.11 python3.11-pip git nmap-ncat
+    # Wait for outbound network: at first boot the NAT gateway may still be
+    # provisioning, and dnf/pip fail instantly without it. Retry until ready.
+    for i in $(seq 1 60); do
+      curl -sS --max-time 5 https://registry.npmjs.org/ >/dev/null 2>&1 && break
+      sleep 10
+    done
+    for i in 1 2 3 4 5; do
+      dnf install -y python3.11 python3.11-pip git nmap-ncat && break
+      sleep 20
+    done
     # mongosh (useful for troubleshooting; DocumentDB-compatible). Ships as
     # mongodb-mongosh in the mongodb-org repo for Amazon Linux 2023.
     cat >/etc/yum.repos.d/mongodb-org.repo <<'REPO'
@@ -294,11 +303,20 @@ gpgcheck=1
 enabled=1
 gpgkey=https://pgp.mongodb.com/server-7.0.asc
 REPO
-    dnf install -y mongodb-mongosh
-    su ec2-user -c 'python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip'
+    for i in 1 2 3 4 5; do
+      dnf install -y mongodb-mongosh && break
+      sleep 20
+    done
+    for i in 1 2 3; do
+      su ec2-user -c 'python3.11 -m venv ~/venv && ~/venv/bin/pip install -U pip' && break
+      sleep 20
+    done
     mkdir -p /home/ec2-user/bundle
-    curl -sS https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
-      -o /home/ec2-user/bundle/global-bundle.pem
+    for i in 1 2 3 4 5; do
+      curl -sS --max-time 30 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
+        -o /home/ec2-user/bundle/global-bundle.pem && break
+      sleep 15
+    done
     chown -R ec2-user:ec2-user /home/ec2-user/bundle
   EOF
 
