@@ -445,21 +445,39 @@ aws s3 ls | grep voyage-retrieval                               # results bucket
   **Terraform-managed** `*-docdb-*` SG, not the VPC `default` SG (a group
   named "default" means the cluster missed its managed SG; check
   `aws docdb describe-db-instances --query 'DBInstances[0].VpcSecurityGroups'`).
-* **`DependencyViolation` when destroying the runner SG** — a manually added
-  ingress rule elsewhere (e.g. the repair above) references the SG. Find and
-  revoke it first, then re-run destroy:
+* **`DependencyViolation` when destroying the runner SG** — some SG rule in
+  the VPC references the runner SG. Known sources: a manual repair rule added
+  to the VPC default SG (the `aws_default_security_group` resource removes
+  only the rules it knows about), or an SG-to-SG reference left after an
+  in-place instance replacement. The referrer is usually the VPC `default` SG.
+  **Important:** do NOT combine the `ip-permission.group-id` and
+  `egress.ip-permission.group-id` filters in one `describe-security-groups`
+  call — they AND together and an ingress-only referrer matches nothing.
+  Copy-paste runbook (only the SG id needs substituting):
   ```bash
-  aws ec2 describe-security-groups \
-    --filters Name=ip-permission.group-id,Values=<runner-sg-id> \
-    --query 'SecurityGroups[].[GroupId,GroupName]' --output table
-  RULES=$(aws ec2 describe-security-group-rules \
-    --filters Name=group-id,Values=<referencing-sg-id> \
-    --query "SecurityGroupRules[?ReferencedGroupInfo.GroupId=='<runner-sg-id>'].SecurityGroupRuleId" \
-    --output text)
-  aws ec2 revoke-security-group-ingress --group-id <referencing-sg-id> \
-    --security-group-rule-ids $RULES
-  ./tf.sh destroy
+  SG=<runner-sg-id-that-failed>          # from the destroy error line
+  VPC=<vpc-id>                           # from the VPC destroy line in the plan
+  REF=$(aws ec2 describe-security-groups \
+    --filters Name=vpc-id,Values=$VPC Name=ip-permission.group-id,Values=$SG \
+    --query 'SecurityGroups[0].GroupId' --output text)
+  aws ec2 describe-security-group-rules --filters Name=group-id,Values=$REF \
+    --query "SecurityGroupRules[?ReferencedGroupInfo.GroupId=='$SG'].{id:SecurityGroupRuleId,egress:IsEgress,port:FromPort}" \
+    --output table
+  aws ec2 revoke-security-group-ingress --group-id $REF \
+    --security-group-rule-ids $(aws ec2 describe-security-group-rules \
+      --filters Name=group-id,Values=$REF \
+      --query "SecurityGroupRules[?ReferencedGroupInfo.GroupId=='$SG' && IsEgress==\`false\`].SecurityGroupRuleId" \
+      --output text)
+  aws ec2 revoke-security-group-egress --group-id $REF \
+    --security-group-rule-ids $(aws ec2 describe-security-group-rules \
+      --filters Name=group-id,Values=$REF \
+      --query "SecurityGroupRules[?ReferencedGroupInfo.GroupId=='$SG' && IsEgress==\`true\`].SecurityGroupRuleId" \
+      --output text)
+  aws ec2 delete-security-group --group-id $SG && echo DELETED
+  ./tf.sh destroy    # finishes the rest (fast)
   ```
+  Also check for orphan ENIs if no referrer is found:
+  `aws ec2 describe-network-interfaces --filters Name=group-id,Values=$SG`.
 * **`pip install sentence-transformers` fills the disk** — pip pulled the
   CUDA torch build (~7 GB). Install CPU-only torch first (see
   `requirements-baseline.txt`); the runner root volume defaults to 20 GB
