@@ -30,7 +30,7 @@ resource "aws_subnet" "transit" {
 
   vpc_id            = aws_vpc.transit[0].id
   cidr_block        = local.aws_public_subnet_cidrs[count.index]
-  availability_zone = data.aws_availability_zones.available[count.index].names[0]
+  availability_zone = data.aws_availability_zones.available[0].names[count.index]
 
   tags = merge(local.common_tags, { Name = "${local.name_prefix}-transit-${count.index}" })
 }
