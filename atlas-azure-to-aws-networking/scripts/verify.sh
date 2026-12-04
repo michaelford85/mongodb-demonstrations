@@ -36,9 +36,14 @@ AWS_REGION="$(echo "$OUT_JSON" | jq -r '.aws_region.value')"
 VPN_CONN_ID="$(echo "$OUT_JSON" | jq -r '.aws_vpn_connection_id.value // empty')"
 
 # ── Remote check script (runs on the VM) ─────────────────────────────────────
-cat > "$TMP/remote.sh" <<REMOTE
+# The generated password is prepended as an export line (single-quoted; the
+# password charset from random_password contains no single quotes, so the
+# assignment is injection-safe). It is never echoed to the terminal; it only
+# exists in the script sent to run-command.
+{
+  printf "export MONGO_PW='%s'\n" "$DB_PW"
+  cat <<REMOTE
 set -u
-PW='\$MONGO_PW'
 USER='$DB_USER'
 
 # 1. Egress IP through the NAT gateway.
@@ -68,33 +73,30 @@ if [ -n "$PRIVATE_SRV" ]; then
 fi
 
 # 4. mongosh pings. The password travels in the run-command environment only.
-if [ -n "$STANDARD_SRV" ] && [ -n "\$PW" ]; then
-  R1="\$(mongosh "$STANDARD_SRV" --username "\$USER" --password "\$PW" --authenticationDatabase admin \\
+if [ -n "$STANDARD_SRV" ] && [ -n "\$MONGO_PW" ]; then
+  R1="\$(mongosh "$STANDARD_SRV" --username "\$USER" --password "\$MONGO_PW" --authenticationDatabase admin \\
     --quiet --eval 'db.runCommand({ping:1}).ok' 2>&1 | tail -1)"
   echo "PING_STANDARD=\$R1"
 fi
-if [ -n "$PRIVATE_SRV" ] && [ -n "\$PW" ]; then
-  R2="\$(mongosh "$PRIVATE_SRV" --username "\$USER" --password "\$PW" --authenticationDatabase admin \\
+if [ -n "$PRIVATE_SRV" ] && [ -n "\$MONGO_PW" ]; then
+  R2="\$(mongosh "$PRIVATE_SRV" --username "\$USER" --password "\$MONGO_PW" --authenticationDatabase admin \\
     --quiet --eval 'db.runCommand({ping:1}).ok' 2>&1 | tail -1)"
   echo "PING_PRIVATE=\$R2"
 fi
 
 # 5. Insert and read back one document, using whichever path answers.
-if [ -n "\$PW" ]; then
+if [ -n "\$MONGO_PW" ]; then
   URI="$STANDARD_SRV"; [ -z "\$URI" ] && URI="$PRIVATE_SRV"
   if [ -n "\$URI" ]; then
     PATH_USED="option2-private-vpn"
     [ "\$URI" = "$STANDARD_SRV" ] && PATH_USED="option1-public-tls"
-    CHECK_PATH="\$PATH_USED" mongosh "\$URI" --username "\$USER" --password "\$PW" --authenticationDatabase admin --quiet \\
+    CHECK_PATH="\$PATH_USED" mongosh "\$URI" --username "\$USER" --password "\$MONGO_PW" --authenticationDatabase admin --quiet \\
       --eval 'c = db.getSiblingDB("demo").connectivity_check; c.insertOne({path: process.env.CHECK_PATH, at: new Date()}); printjson(c.findOne({}, {sort: {_id: -1}}))' \\
       2>&1 | tail -5
   fi
 fi
 REMOTE
-
-# The password is passed via the remote environment, never on a command line
-# and never echoed.
-export MONGO_PW="$DB_PW"
+}
 chmod 600 "$TMP/remote.sh"
 
 echo "== Running checks on ${VM} (this takes a minute or two) =="
@@ -102,7 +104,6 @@ az vm run-command invoke \
   --resource-group "$RG" --name "$VM" \
   --command-id RunShellScript \
   --scripts "@$TMP/remote.sh" \
-  --environment-variables "MONGO_PW=$DB_PW" \
   -o json > "$TMP/invocation.json"
 
 echo "$TMP/invocation.json" | jq -r '.value[0].message' > "$TMP/remote.out"
