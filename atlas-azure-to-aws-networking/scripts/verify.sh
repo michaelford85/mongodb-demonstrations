@@ -106,7 +106,13 @@ az vm run-command invoke \
   --scripts "@$TMP/remote.sh" \
   -o json > "$TMP/invocation.json"
 
-echo "$TMP/invocation.json" | jq -r '.value[0].message' > "$TMP/remote.out"
+# On run-command failure the JSON shape differs; capture whatever came back.
+jq -r '.value[0].message // empty' "$TMP/invocation.json" > "$TMP/remote.out" || true
+if [ ! -s "$TMP/remote.out" ]; then
+  echo "run-command returned no message - raw response:"
+  cat "$TMP/invocation.json"
+  exit 1
+fi
 cat "$TMP/remote.out"
 
 # ── Evaluate results ─────────────────────────────────────────────────────────
