@@ -6,7 +6,7 @@
 
 output "atlas_project_id" {
   description = "Atlas project ID."
-  value       = mongodbatlas_project.this.id
+  value       = local.project_id
 }
 
 output "atlas_cluster_name" {

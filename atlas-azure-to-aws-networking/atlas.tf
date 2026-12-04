@@ -7,8 +7,19 @@
 # demonstrates.
 
 # ── Project ───────────────────────────────────────────────────────────────────
+#
+# By default a new project is created. Set atlas_project_id to deploy into an
+# existing project instead (useful when the API key lacks the Organization
+# Project Creator role).
+
+locals {
+  create_project = var.atlas_project_id == null || var.atlas_project_id == ""
+  project_id     = local.create_project ? mongodbatlas_project.this[0].id : var.atlas_project_id
+}
 
 resource "mongodbatlas_project" "this" {
+  count = local.create_project ? 1 : 0
+
   name   = "${local.name_prefix}-project"
   org_id = var.atlas_org_id
 
@@ -25,7 +36,7 @@ resource "mongodbatlas_project" "this" {
 # ── Cluster ───────────────────────────────────────────────────────────────────
 
 resource "mongodbatlas_advanced_cluster" "this" {
-  project_id   = mongodbatlas_project.this.id
+  project_id   = local.project_id
   name         = "${local.name_prefix}-cluster"
   cluster_type = "REPLICASET"
 
@@ -71,7 +82,7 @@ resource "random_password" "db_user" {
 }
 
 resource "mongodbatlas_database_user" "this" {
-  project_id         = mongodbatlas_project.this.id
+  project_id         = local.project_id
   username           = var.db_username
   password           = random_password.db_user.result
   auth_database_name = "admin"
@@ -92,7 +103,7 @@ resource "mongodbatlas_database_user" "this" {
 resource "mongodbatlas_project_ip_access_list" "nat_egress" {
   count = var.enable_option1_public_tls ? 1 : 0
 
-  project_id = mongodbatlas_project.this.id
+  project_id = local.project_id
   cidr_block = "${azurerm_public_ip.nat.ip_address}/32"
   comment    = "${local.name_prefix}: Azure NAT gateway egress IP (Option 1 public TLS path)"
 }

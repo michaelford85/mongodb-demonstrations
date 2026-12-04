@@ -58,6 +58,7 @@ flowchart LR
   - Preferred: service account — `MONGODB_ATLAS_CLIENT_ID` / `MONGODB_ATLAS_CLIENT_SECRET`
   - Fallback: API key — the provider reads `MONGODB_ATLAS_PUBLIC_API_KEY` / `MONGODB_ATLAS_PRIVATE_API_KEY` (note the `_API_` in the middle)
   - Easiest way to set either: `cp .env.example .env`, fill it in — every script sources `.env` (git-ignored) before running Terraform
+  - To create a new project, the key needs the **Organization Project Creator** role; otherwise set `atlas_project_id` in tfvars to deploy into an existing project (HTTP 401 `NOT_ORG_GROUP_CREATOR` means the role is missing)
 - An SSH public key at `~/.ssh/id_rsa.pub` (or set `ssh_public_key_path`). The VM has no public IP and no inbound SSH; the key is a provider requirement and enables optional jump-box debugging.
 
 ## Quick start
@@ -109,7 +110,6 @@ atlas_org_id        = "..."   # an Atlas for Government org ID (invitation-only)
 atlas_region        = "US_EAST_1"  # restricted to US_EAST_1, US_EAST_2, US_WEST_1, US_WEST_2
 atlas_instance_size = "M20"   # smallest allowed tier; M0/M10/Flex are rejected by validation
 ```
-
 Credentials must be created **in the government environment** — commercial org credentials will not work. The database user uses SCRAM-SHA-256 (the default for new password-based users). The project's region usage restriction is left at its default (commercial regions): that is FedRAMP Class C (Moderate). **FedRAMP Class D (High) requires a gov-regions-only project instead**, which this demo does not configure.
 
 ## Troubleshooting

@@ -38,13 +38,19 @@ variable "enable_dns_forwarding" {
 # ── Atlas ─────────────────────────────────────────────────────────────────────
 
 variable "atlas_org_id" {
-  description = "MongoDB Atlas organization ID (24-hex string) in which the demo project is created."
+  description = "MongoDB Atlas organization ID (24-hex string) that owns the project."
   type        = string
 
   validation {
     condition     = can(regex("^[0-9a-f]{24}$", var.atlas_org_id))
     error_message = "atlas_org_id must be a 24-character hexadecimal Atlas organization ID."
   }
+}
+
+variable "atlas_project_id" {
+  description = "Existing Atlas project ID to deploy into. Leave unset to create a new project in the organization (requires an API key with the Organization Project Creator role)."
+  type        = string
+  default     = null
 }
 
 variable "atlas_gov" {

@@ -11,7 +11,7 @@
 resource "mongodbatlas_privatelink_endpoint" "this" {
   count = var.enable_option2_private_vpn ? 1 : 0
 
-  project_id    = mongodbatlas_project.this.id
+  project_id    = local.project_id
   provider_name = "AWS"
   region        = var.atlas_region # must match the cluster region
 }
@@ -35,7 +35,7 @@ resource "mongodbatlas_privatelink_endpoint_service" "this" {
 data "mongodbatlas_advanced_cluster" "post_privatelink" {
   count = var.enable_option2_private_vpn ? 1 : 0
 
-  project_id = mongodbatlas_project.this.id
+  project_id = local.project_id
   name       = mongodbatlas_advanced_cluster.this.name
 
   depends_on = [mongodbatlas_privatelink_endpoint_service.this]
