@@ -100,6 +100,7 @@ fi
 # ── SSH key ──────────────────────────────────────────────────────────────────
 SSH_KEY="$(grep -E '^\s*ssh_public_key_path' "$DIR/terraform.tfvars" 2>/dev/null | cut -d'"' -f2)"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_rsa.pub}"
+SSH_KEY="${SSH_KEY/#\~/$HOME}" # expand leading ~
 if [ -f "$SSH_KEY" ]; then
   ok "SSH public key found at $SSH_KEY"
 else
