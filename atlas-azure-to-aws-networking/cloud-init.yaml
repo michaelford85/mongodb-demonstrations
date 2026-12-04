@@ -1,0 +1,23 @@
+# cloud-init for the test VM. Kept as a separate file so it reads like the
+# script it is. The VM has no inbound access; everything is driven through
+# `az vm run-command invoke`.
+
+#cloud-config
+
+package_update: true
+
+packages:
+  - dnsutils
+  - openssl
+  - jq
+  - curl
+
+runcmd:
+  # mongosh comes from the official MongoDB repository, not from the Ubuntu
+  # archive, so install the repo key and source list first.
+  - set -euo pipefail
+  - curl -fsSL https://pgp.mongodb.com/server-8.0.asc | gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
+  - echo "deb [ signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
+  - apt-get update -qq
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mongodb-mongosh
+  - touch /var/log/cloud-init-done

@@ -1,0 +1,14 @@
+# Local to this demo only. The repo root .gitignore does not cover Terraform
+# artifacts, so list them here.
+
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+crash.log
+crash.*.log
+*.plan
+override.tf
+override.tf.json

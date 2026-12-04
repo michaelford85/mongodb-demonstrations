@@ -41,6 +41,7 @@ cp .env.example .env        # fill in connection details
 | Folder | Purpose |
 |---|---|
 | **[`atlas-privatelink-tgw-multiregion/`](./atlas-privatelink-tgw-multiregion/)** | Terraform lab proving a VM in one AWS region can reach both regions of an existing multi-region Atlas replica set over AWS PrivateLink, hub VPCs and inter-region Transit Gateway peering — no public Atlas connectivity, no SSH, no public IPs. |
+| **[`atlas-azure-to-aws-networking/`](./atlas-azure-to-aws-networking/)** | Terraform demo comparing two connectivity patterns from an Azure-hosted application to an Atlas cluster in AWS: public TLS with a NAT-gateway IP access list, vs. site-to-site VPN + AWS PrivateLink — deployable separately or side by side. |
 
 ## Integrations & CMDB
 

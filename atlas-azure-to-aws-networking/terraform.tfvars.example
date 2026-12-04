@@ -1,0 +1,24 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Never commit real
+# values - see the hard rules in the repo README.
+
+# Required: Atlas organization ID (24-hex string).
+atlas_org_id = "REPLACE_WITH_ORG_ID"
+
+# Azure subscription for the azurerm provider (or use ARM_SUBSCRIPTION_ID).
+azure_subscription_id = null
+
+# Which options to deploy. true/true deploys both side by side.
+enable_option1_public_tls = true
+enable_option2_private_vpn = false
+enable_dns_forwarding      = false
+
+# Atlas for Government. Keep false unless you have an Atlas for Government
+# organization (invitation-only) with credentials created in that
+# environment.
+atlas_gov = false
+
+# Tags: owner and expire_on are expected on every resource.
+tags = {
+  owner     = "REPLACE_WITH_YOUR_TEAM"
+  expire_on = "REPLACE_WITH_DATE_YYYY-MM-DD"
+}
