@@ -14,3 +14,4 @@ override.tf
 override.tf.json
 .env
 !.env.example
+tfplan
