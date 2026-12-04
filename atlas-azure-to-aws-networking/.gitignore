@@ -12,3 +12,5 @@ crash.*.log
 *.plan
 override.tf
 override.tf.json
+.env
+!.env.example

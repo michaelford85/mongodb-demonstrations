@@ -9,6 +9,11 @@ bad()  { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 note() { printf '        %s\n' "$1"; }
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Atlas credentials (and optional AWS_PROFILE) live in .env, git-ignored.
+# set -a exports every variable defined in it.
+ENV_FILE="${ENV_FILE:-$DIR/.env}"
+if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
 SUBSCRIPTION="${AZURE_SUBSCRIPTION_ID:-${ARM_SUBSCRIPTION_ID:-}}"
 TMP_AZ_ERR="$(mktemp)"
 trap 'rm -f "$TMP_AZ_ERR"' EXIT
@@ -81,6 +86,7 @@ else
   bad "no Atlas credentials found in the environment"
   note "preferred: export MONGODB_ATLAS_CLIENT_ID / MONGODB_ATLAS_CLIENT_SECRET (service account)"
   note "fallback:  export MONGODB_ATLAS_PUBLIC_API_KEY / MONGODB_ATLAS_PRIVATE_API_KEY"
+  note "or: cp .env.example .env and fill in the credentials (the scripts source it)"
 fi
 
 if grep -q 'REPLACE_WITH_ORG_ID' "$DIR/terraform.tfvars" 2>/dev/null; then

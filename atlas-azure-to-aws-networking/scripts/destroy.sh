@@ -3,6 +3,11 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Atlas credentials (and optional AWS_PROFILE) live in .env, git-ignored.
+# set -a exports every variable defined in it.
+ENV_FILE="${ENV_FILE:-$DIR/.env}"
+if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
 cd "$DIR"
 
 echo "This destroys ALL resources created by this demo (cluster, VPN, VM, endpoints, project)."

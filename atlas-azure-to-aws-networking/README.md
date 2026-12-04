@@ -57,12 +57,14 @@ flowchart LR
 - An Atlas organization with a **payment method** — private endpoints require one — and credentials in the environment:
   - Preferred: service account — `MONGODB_ATLAS_CLIENT_ID` / `MONGODB_ATLAS_CLIENT_SECRET`
   - Fallback: API key — the provider reads `MONGODB_ATLAS_PUBLIC_API_KEY` / `MONGODB_ATLAS_PRIVATE_API_KEY` (note the `_API_` in the middle)
+  - Easiest way to set either: `cp .env.example .env`, fill it in — every script sources `.env` (git-ignored) before running Terraform
 - An SSH public key at `~/.ssh/id_rsa.pub` (or set `ssh_public_key_path`). The VM has no public IP and no inbound SSH; the key is a provider requirement and enables optional jump-box debugging.
 
 ## Quick start
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars   # fill in atlas_org_id, tags
+cp .env.example .env                          # fill in Atlas credentials
+cp terraform.tfvars.example terraform.tfvars  # fill in atlas_org_id, tags
 ./scripts/preflight.sh                         # read-only checks
 ./scripts/deploy.sh option1                    # plan + y/N apply
 # or: ./scripts/deploy.sh option2
