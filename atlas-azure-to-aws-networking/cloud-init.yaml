@@ -1,8 +1,14 @@
+#cloud-config
 # cloud-init for the test VM. Kept as a separate file so it reads like the
 # script it is. The VM has no inbound access; everything is driven through
 # `az vm run-command invoke`.
-
-#cloud-config
+#
+# NOTE: the `#cloud-config` directive MUST be the first line of this file -
+# anything before it makes cloud-init treat the whole file as plain text and
+# silently ignore it.
+#
+# runcmd waits for outbound network: the VM boots while the NAT gateway
+# association is still propagating, so package installs can race the route.
 
 package_update: true
 
@@ -13,9 +19,14 @@ packages:
   - curl
 
 runcmd:
+  - set -euxo pipefail
+  # Wait for egress through the NAT gateway before touching apt.
+  - >
+    for i in $(seq 1 30); do
+      curl -s --max-time 5 https://checkip.amazonaws.com && break || sleep 10;
+    done
   # mongosh comes from the official MongoDB repository, not from the Ubuntu
   # archive, so install the repo key and source list first.
-  - set -euo pipefail
   - curl -fsSL https://pgp.mongodb.com/server-8.0.asc | gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
   - echo "deb [ signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
   - apt-get update -qq
