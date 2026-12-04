@@ -10,6 +10,8 @@ note() { printf '        %s\n' "$1"; }
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUBSCRIPTION="${AZURE_SUBSCRIPTION_ID:-${ARM_SUBSCRIPTION_ID:-}}"
+TMP_AZ_ERR="$(mktemp)"
+trap 'rm -f "$TMP_AZ_ERR"' EXIT
 
 echo "== Atlas-azure-to-aws-networking preflight (read-only) =="
 
@@ -24,11 +26,10 @@ done
 
 # ── AWS ──────────────────────────────────────────────────────────────────────
 if command -v aws >/dev/null 2>&1; then
-  PROFILE_ARGS=()
-  [ -n "${AWS_PROFILE:-}" ] && PROFILE_ARGS=(--profile "$AWS_PROFILE")
-  if IDENTITY="$(aws sts get-caller-identity "${PROFILE_ARGS[@]}" 2>/dev/null)"; then
+  PROFILE="${AWS_PROFILE:-}"
+  if IDENTITY="$(aws sts get-caller-identity --output json ${PROFILE:+"--profile" "$PROFILE"} 2>/dev/null)"; then
     ACCOUNT="$(echo "$IDENTITY" | jq -r '.Account')"
-    ok "aws sts get-caller-identity succeeded (account ${ACCOUNT})"
+    ok "aws sts get-caller-identity succeeded (account ${ACCOUNT}${PROFILE:+, profile $PROFILE})"
   else
     bad "aws sts get-caller-identity failed - run 'aws login' or export AWS_PROFILE"
   fi
@@ -50,11 +51,17 @@ if command -v az >/dev/null 2>&1; then
   echo
   echo "-- Azure resource providers --"
   for NS in Microsoft.Network Microsoft.Compute; do
-    STATE="$(az provider show --namespace "$NS" --query registrationState -o tsv 2>/dev/null || echo missing)"
-    if [ "$STATE" = "Registered" ]; then
-      ok "${NS} registered"
+    if STATE="$(az provider show --namespace "$NS" --query registrationState -o tsv 2>"$TMP_AZ_ERR")"; then
+      if [ "$STATE" = "Registered" ]; then
+        ok "${NS} registered"
+      else
+        bad "${NS} is '${STATE}' - register with: az provider register --namespace ${NS}"
+      fi
     else
-      bad "${NS} is '${STATE}' - register with: az provider register --namespace ${NS}"
+      # The query itself failed (expired token, network, ...). Do not claim the
+      # provider is unregistered - surface the underlying error instead.
+      bad "${NS}: could not query registration state - is the az login still valid?"
+      sed 's/^/        /' "$TMP_AZ_ERR" | head -3
     fi
   done
 fi
