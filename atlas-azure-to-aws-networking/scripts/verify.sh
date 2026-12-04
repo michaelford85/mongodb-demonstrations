@@ -42,7 +42,7 @@ VPN_CONN_ID="$(echo "$OUT_JSON" | jq -r '.aws_vpn_connection_id.value // empty')
 # exists in the script sent to run-command.
 {
   printf "export MONGO_PW='%s'\n" "$DB_PW"
-  cat <<REMOTE
+  cat > "$TMP/remote.sh" <<REMOTE
 set -u
 USER='$DB_USER'
 
