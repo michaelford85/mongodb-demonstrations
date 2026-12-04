@@ -71,14 +71,16 @@ resource "azurerm_virtual_network_gateway" "this" {
 # connection after apply.
 
 locals {
-  aws_tunnel_addresses = [
+  # Guarded by the toggle: these index count-gated resources, and locals are
+  # evaluated even when the resources have count = 0.
+  aws_tunnel_addresses = var.enable_option2_private_vpn ? [
     aws_vpn_connection.azure[0].tunnel1_address,
     aws_vpn_connection.azure[0].tunnel2_address,
-  ]
-  aws_tunnel_keys = [
+  ] : []
+  aws_tunnel_keys = var.enable_option2_private_vpn ? [
     aws_vpn_connection.azure[0].tunnel1_preshared_key,
     aws_vpn_connection.azure[0].tunnel2_preshared_key,
-  ]
+  ] : []
 }
 
 resource "azurerm_local_network_gateway" "aws_tunnel" {

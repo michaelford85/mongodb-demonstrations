@@ -42,8 +42,8 @@ variable "atlas_org_id" {
   type        = string
 
   validation {
-    condition     = can(regex("^[0-9a-f]{32}$", var.atlas_org_id))
-    error_message = "atlas_org_id must be a 32-character hexadecimal Atlas organization ID."
+    condition     = can(regex("^[0-9a-f]{24}$", var.atlas_org_id))
+    error_message = "atlas_org_id must be a 24-character hexadecimal Atlas organization ID."
   }
 }
 
