@@ -19,7 +19,8 @@ packages:
   - curl
 
 runcmd:
-  - set -euxo pipefail
+  # NOTE: runcmd runs under /bin/sh (dash), not bash - no pipefail here.
+  - set -eux
   # Wait for egress through the NAT gateway before touching apt.
   - >
     for i in $(seq 1 30); do
