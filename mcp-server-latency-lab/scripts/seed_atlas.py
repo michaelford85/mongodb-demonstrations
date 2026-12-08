@@ -84,8 +84,13 @@ def main() -> int:
                 from bson import ObjectId
 
                 doc["_id"] = ObjectId(oid_bytes)
-                doc["effectiveFrom"] = datetime.fromisoformat(doc["effectiveFrom"]).replace(tzinfo=None)
-                doc["updatedAt"] = datetime.fromisoformat(doc["updatedAt"]).replace(tzinfo=None)
+                # iter_documents yields datetimes; the JSONL files store strings
+                for field in ("effectiveFrom", "updatedAt"):
+                    value = doc[field]
+                    if isinstance(value, str):
+                        doc[field] = datetime.fromisoformat(value).replace(tzinfo=None)
+                    else:
+                        doc[field] = value.replace(tzinfo=None)
                 ops.append(ReplaceOne({"_id": doc["_id"]}, doc, upsert=True))
             result = coll.bulk_write(ops, ordered=False)
             total += result.upserted_count + result.modified_count
