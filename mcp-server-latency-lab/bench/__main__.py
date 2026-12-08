@@ -18,10 +18,25 @@ MODES_HELP = (
 
 def cmd_run(args: argparse.Namespace) -> int:
     config = LabConfig.load()
+    if args.status:
+        _print_status(config)
+        return 0
+
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     if not modes:
         print("error: --modes must list at least one mode", file=sys.stderr)
         return 2
+
+    # The stdio benchmark always spawns its own servers over stdio; an
+    # MCP_TRANSPORT=http setting in .env applies to the HTTP topology, not
+    # to mcp_warm_stdio / mcp_cold modes, which have no server to connect to.
+    if config.mcp_transport != "stdio":
+        print(
+            f"note: MCP_TRANSPORT={config.mcp_transport!r} in the environment applies to the "
+            "HTTP topology; forcing stdio for these modes.",
+            file=sys.stderr,
+        )
+        config.mcp_transport = "stdio"
 
     if config.ro_fell_back_to_rw:
         print(
@@ -36,10 +51,6 @@ def cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-
-    if args.status:
-        _print_status(config)
-        return 0
 
     kwargs = {}
     if args.iterations is not None:
@@ -86,7 +97,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_p = sub.add_parser("run", help="Run an interleaved benchmark")
-    run_p.add_argument("--modes", required=True, help=f"comma-separated: {MODES_HELP}")
+    run_p.add_argument("--modes", default=None, help=f"comma-separated: {MODES_HELP}")
     run_p.add_argument("--iterations", type=int, default=None)
     run_p.add_argument("--warmup", type=int, default=None)
     run_p.add_argument("--filter-variant", default=None,

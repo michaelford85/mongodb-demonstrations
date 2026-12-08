@@ -106,8 +106,6 @@ async def run_benchmark(config: LabConfig, modes: list[str], lookups: list[dict]
     extra: dict[str, Any] = {"filter_variant": variant, "iterations": iterations, "warmup": warmup}
 
     driver_client = None
-    warm_session_ctx = None
-    session = None
 
     needs_driver = any(m.startswith("driver_") for m in modes)
     needs_warm_mcp = any(m.startswith("mcp_warm") or m == "mcp_tuned" for m in modes)
@@ -122,48 +120,52 @@ async def run_benchmark(config: LabConfig, modes: list[str], lookups: list[dict]
             # warm up the pool
             ping(driver_client)
 
-    if needs_warm_mcp:
-        warm_session_ctx = mcp_session(config, uri)
-        session, stages = await warm_session_ctx.__aenter__()
-        extra["warm_session_stages_ms"] = stages
-        await session.list_tools()  # force server tool registration
+    # The warm MCP session must be entered and exited inside `async with` in
+    # this task: the SDK's task groups cannot be torn down across tasks.
+    async def _with_warm_session(body):
+        if not needs_warm_mcp:
+            await body(None)
+            return
+        async with mcp_session(config, uri) as (session, stages):
+            extra["warm_session_stages_ms"] = stages
+            await session.list_tools()  # force server tool registration
+            await body(session)
 
-    try:
-        async def one_round(i: int, lookup: dict, is_warmup: bool):
-            for mode in modes:
-                if mode == "driver_warm":
-                    r = run_driver_warm(driver_client, config, lookup, variant, projection, limit)
-                elif mode == "driver_find_plus_count":
-                    r = run_driver_find_plus_count(driver_client, config, lookup, variant, projection, limit)
-                elif mode == "mcp_warm_stdio":
-                    r = await run_mcp(session, config, lookup, variant, projection, limit, mode="mcp_warm_stdio")
-                elif mode == "mcp_warm_http":
-                    r = await run_mcp(session, config, lookup, variant, projection, limit, mode="mcp_warm_http")
-                elif mode == "mcp_tuned":
-                    r = await run_mcp(session, config, lookup, "acct_rule_current",
-                                      {"payload": 0, "rule.conditions": 0, "rule.action": 0},
-                                      min(limit, 5), mode="mcp_tuned")
-                elif mode == "mcp_cold":
-                    r = await run_mcp_cold(config, uri, lookup, variant, projection, limit)
-                else:
-                    raise ValueError(f"Unknown mode {mode!r}")
-                r["iteration"] = i
-                r["is_warmup"] = is_warmup
-                r["lookup"] = {"kind": lookup.get("kind"), "accountId": lookup["accountId"],
-                               "ruleId": lookup["ruleId"]}
-                r["response_bytes"] = r.pop("raw_text_bytes", 0) or _docs_bytes(r.get("docs"))
-                per_call.append(r)
+    async def one_round(session, i: int, lookup: dict, is_warmup: bool):
+        for mode in modes:
+            if mode == "driver_warm":
+                r = run_driver_warm(driver_client, config, lookup, variant, projection, limit)
+            elif mode == "driver_find_plus_count":
+                r = run_driver_find_plus_count(driver_client, config, lookup, variant, projection, limit)
+            elif mode == "mcp_warm_stdio":
+                r = await run_mcp(session, config, lookup, variant, projection, limit, mode="mcp_warm_stdio")
+            elif mode == "mcp_warm_http":
+                r = await run_mcp(session, config, lookup, variant, projection, limit, mode="mcp_warm_http")
+            elif mode == "mcp_tuned":
+                r = await run_mcp(session, config, lookup, "acct_rule_current",
+                                  {"payload": 0, "rule.conditions": 0, "rule.action": 0},
+                                  min(limit, 5), mode="mcp_tuned")
+            elif mode == "mcp_cold":
+                r = await run_mcp_cold(config, uri, lookup, variant, projection, limit)
+            else:
+                raise ValueError(f"Unknown mode {mode!r}")
+            r["iteration"] = i
+            r["is_warmup"] = is_warmup
+            r["lookup"] = {"kind": lookup.get("kind"), "accountId": lookup["accountId"],
+                           "ruleId": lookup["ruleId"]}
+            r["response_bytes"] = r.pop("raw_text_bytes", 0) or _docs_bytes(r.get("docs"))
+            per_call.append(r)
 
+    async def run_all(session):
         n_lookups = len(lookups)
         for i in range(warmup):
-            await one_round(-i - 1, lookups[i % n_lookups], is_warmup=True)
+            await one_round(session, -i - 1, lookups[i % n_lookups], is_warmup=True)
         for i in range(iterations):
-            await one_round(i, lookups[i % n_lookups], is_warmup=False)
+            await one_round(session, i, lookups[i % n_lookups], is_warmup=False)
+
+    try:
+        await _with_warm_session(run_all)
     finally:
-        if session is not None:
-            await session.__aexit__(None, None, None)
-        if warm_session_ctx is not None:
-            await warm_session_ctx.__aexit__(None, None, None)
         if driver_client is not None:
             driver_client.close()
 
@@ -192,7 +194,7 @@ async def run_benchmark(config: LabConfig, modes: list[str], lookups: list[dict]
         )
     if "mcp_cold" in summaries and ("mcp_warm_stdio" in summaries or "mcp_warm_http" in summaries):
         warm_mode = "mcp_warm_stdio" if "mcp_warm_stdio" in summaries else "mcp_warm_http"
-        summaries["_derived"]["cold_start_penalty_ms"] = round(
+        summaries.setdefault("_derived", {})["cold_start_penalty_ms"] = round(
             summaries["mcp_cold"]["mean_ms"] - summaries[warm_mode]["mean_ms"], 3
         )
 

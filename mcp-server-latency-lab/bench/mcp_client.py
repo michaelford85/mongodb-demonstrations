@@ -82,48 +82,40 @@ async def mcp_session(config: LabConfig, connection_uri: str):
     initialize_ms: float = 0.0
     session: Optional[Any] = None
 
-    if config.mcp_transport == "http":
-        url = f"http://{config.mcp_http_host}:{config.mcp_http_port}/mcp"
-        t0 = time.perf_counter()
-        cm = _http_cm(url)
-        streams = await cm.__aenter__()
-        read, write = streams if _http_yields_two else (streams[0], streams[1])
-        spawn_ms = (time.perf_counter() - t0) * 1000
+    # Both transports are anyio cancel-scope-based context managers; they must
+    # be entered, used, and exited within the same task. AsyncExitStack keeps
+    # the teardown order correct even when initialize() fails, avoiding the
+    # "Attempted to exit a cancel scope that isn't the current task's..."
+    # error when the transport CM's generator unwinds from a different task.
+    from contextlib import AsyncExitStack
+
+    async with AsyncExitStack() as stack:
+        if config.mcp_transport == "http":
+            url = f"http://{config.mcp_http_host}:{config.mcp_http_port}/mcp"
+            t0 = time.perf_counter()
+            transport_cm = _http_cm(url)
+            streams = await stack.enter_async_context(transport_cm)
+            read, write = (streams[0], streams[1])
+            spawn_ms = (time.perf_counter() - t0) * 1000
+        else:
+            params = StdioServerParameters(command=command, args=args, env=env, cwd=str(DEMO_ROOT))
+            t0 = time.perf_counter()
+            transport_cm = stdio_client(params)
+            read, write = await stack.enter_async_context(transport_cm)
+            spawn_ms = (time.perf_counter() - t0) * 1000
         try:
             t1 = time.perf_counter()
-            session = ClientSession(read, write)
-            session = await session.__aenter__()
+            session_cm = ClientSession(read, write)
+            session = await stack.enter_async_context(session_cm)
             await session.initialize()
             initialize_ms = (time.perf_counter() - t1) * 1000
         except BaseException:
-            await cm.__aexit__(*sys.exc_info())
+            await stack.aclose()
             raise
         try:
             yield session, {"spawn_ms": round(spawn_ms, 3), "initialize_ms": round(initialize_ms, 3)}
         finally:
-            await session.__aexit__(*sys.exc_info())
-            await cm.__aexit__(None, None, None)
-        return
-
-    params = StdioServerParameters(command=command, args=args, env=env, cwd=str(DEMO_ROOT))
-    t0 = time.perf_counter()
-    cm = stdio_client(params)
-    read, write = await cm.__aenter__()
-    spawn_ms = (time.perf_counter() - t0) * 1000
-    try:
-        t1 = time.perf_counter()
-        session = ClientSession(read, write)
-        session = await session.__aenter__()
-        await session.initialize()
-        initialize_ms = (time.perf_counter() - t1) * 1000
-    except BaseException:
-        await cm.__aexit__(*sys.exc_info())
-        raise
-    try:
-        yield session, {"spawn_ms": round(spawn_ms, 3), "initialize_ms": round(initialize_ms, 3)}
-    finally:
-        await session.__aexit__(*sys.exc_info())
-        await cm.__aexit__(None, None, None)
+            await stack.aclose()
 
 
 async def call_find(session, database: str, collection: str, filter_doc: dict,
