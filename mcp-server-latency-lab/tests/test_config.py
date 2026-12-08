@@ -7,6 +7,10 @@ from bench.config import ConfigError, LabConfig, redact_uri
 
 @pytest.fixture
 def clean_env(monkeypatch):
+    # never let tests read the real .env (offline, deterministic, no secrets)
+    import bench.config
+
+    monkeypatch.setattr(bench.config, "load_dotenv", lambda *a, **k: None)
     for key in [
         "ATLAS_URI_RW", "ATLAS_URI_RO", "MCP_TRANSPORT", "MCP_HTTP_HOST", "MCP_LAUNCH_MODE",
         "MCP_READ_ONLY", "MCP_INDEX_CHECK", "MCP_DISABLED_TOOLS", "MCP_MAX_DOCUMENTS_PER_QUERY",
