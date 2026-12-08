@@ -1,0 +1,10 @@
+{
+  "name": "mcp-server-latency-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Latency breakdown of a MongoDB find through the MCP Server versus a driver",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "mongodb-mcp-server": "3.4.0"
+  }
+}

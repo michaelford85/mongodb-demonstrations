@@ -1,0 +1,54 @@
+{
+  "scale": "default",
+  "seed": 42,
+  "lookups": [
+    {
+      "kind": "typical",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-feature-prod-8517",
+      "versions": 2
+    },
+    {
+      "kind": "typical",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-device-prod-7573",
+      "versions": 4
+    },
+    {
+      "kind": "typical",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-geo-staging-4842",
+      "versions": 3
+    },
+    {
+      "kind": "typical",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-abtest-staging-4015",
+      "versions": 3
+    },
+    {
+      "kind": "many_version",
+      "accountId": "ooxgsrl51x",
+      "ruleId": "rule-feature-staging-5750",
+      "versions": 8
+    },
+    {
+      "kind": "many_version",
+      "accountId": "6xe8f3nzcp",
+      "ruleId": "rule-device-dev-3586",
+      "versions": 10
+    },
+    {
+      "kind": "heavy",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-geo-prod-1536",
+      "versions": 2
+    },
+    {
+      "kind": "heavy",
+      "accountId": "hbrpoig8f1",
+      "ruleId": "rule-feature-staging-7323",
+      "versions": 2
+    }
+  ]
+}

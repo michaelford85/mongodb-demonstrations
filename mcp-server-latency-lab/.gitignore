@@ -1,0 +1,11 @@
+.env
+.denylist.local
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+node_modules/
+results/
+logs/
+data/generated/
+.pytest_cache/
