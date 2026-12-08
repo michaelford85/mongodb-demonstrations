@@ -276,4 +276,27 @@ analysis and `docs/log-signatures.md` for the signatures):
   the pool. Connection setup is a per-replica-process cost, which is
   another reason to keep sessions pinned.
 
+**Measured in this lab** (single-digit-ms driver baseline, same lookups,
+p50; see the README's benchmark section and `results/` for the method —
+treat the deltas, not the absolutes, as transferable):
+
+- MCP over HTTP with a persistent session: roughly half an RTT over a
+  warm driver call (protocol + serialization + the count step).
+- A session-per-call runtime over HTTP pays the MCP handshake plus three
+  extra HTTP round trips per call, so its cost scales with distance:
+  measured ~8 ms on a LAN path, ~50 ms at 5 ms one-way added delay, and
+  ~140 ms at 20 ms — on top of the persistent-session cost, and before
+  any model time.
+- Building a fresh server instance on a warm process (externally managed
+  ids, no affinity) is nearly free (~1–2 ms); the expensive cold path is a
+  fresh *process*, which pays MongoDB connection setup (DNS/SRV, TLS,
+  auth) once per process.
+- Per-request TLS reconnection costs ~1 RTT — use keep-alive connection
+  pools in the MCP client, and only re-handshake deliberately.
+- Hash-based affinity on `mcp-session-id` cannot stick the `initialize`
+  request itself (it carries no id yet). With `externallyManagedSessions`,
+  a client that pre-generates its session id makes hash affinity work
+  end to end; otherwise a proxy that hashes the id after initialize is
+  required.
+
 [Options](https://www.mongodb.com/docs/mcp-server/local-mcp/configuration/options/)
