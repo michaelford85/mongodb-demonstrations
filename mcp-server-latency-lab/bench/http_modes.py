@@ -272,18 +272,19 @@ def run_http_call(mode: str, url: str, database: str, collection: str,
     """
     if mode == "http_session_per_call":
         # end-to-end: initialize + notification + find + DELETE, since a
-        # session-per-call runtime pays all of it per request
-        client = HttpMcpClient(url, session_id=external_session_id)
-        try:
-            t0 = time.perf_counter()
-            client.initialize()
-            result = client.call_find(database, collection, filter_doc, projection, limit)
-            client.delete_session()
-            result.call_ms = round((time.perf_counter() - t0) * 1000, 3)
-            result.timings = list(client.last_timings)  # every request of the session
-            return result
-        finally:
-            client.close()
+        # session-per-call runtime pays all of it per request. The TCP/TLS
+        # connection is shared (kept out of this mode's comparison); only
+        # the MCP session is fresh.
+        client = persistent_client or HttpMcpClient(url, session_id=external_session_id)
+        t0 = time.perf_counter()
+        if external_session_id:
+            client.use_external_session_id(external_session_id)
+        client.initialize()
+        result = client.call_find(database, collection, filter_doc, projection, limit)
+        client.delete_session()
+        result.call_ms = round((time.perf_counter() - t0) * 1000, 3)
+        result.timings = client.last_timings[-4:]
+        return result
     if mode == "http_persistent":
         assert persistent_client is not None
         return persistent_client.call_find(database, collection, filter_doc, projection, limit)
@@ -293,15 +294,11 @@ def run_http_call(mode: str, url: str, database: str, collection: str,
         # TCP+TLS connection (keepalive off)
         return persistent_client.call_find(database, collection, filter_doc, projection, limit)
     if mode in ("http_external_session_new_id", "http_external_session_reused_id"):
-        client = persistent_client or HttpMcpClient(url)
-        try:
-            if mode == "http_external_session_new_id" or external_session_id is None:
-                client.use_external_session_id(uuid.uuid4().hex)
-            else:
-                client.use_external_session_id(external_session_id)
-            result = client.call_find(database, collection, filter_doc, projection, limit)
-            return result
-        finally:
-            if persistent_client is None:
-                client.close()
+        # a persistent (keep-alive) client is expected here so TLS cost stays
+        # out of the session comparison; fresh id per call or reused id
+        assert persistent_client is not None, "external-session modes need a shared client"
+        persistent_client.use_external_session_id(
+            external_session_id if mode == "http_external_session_reused_id" and external_session_id
+            else uuid.uuid4().hex)
+        return persistent_client.call_find(database, collection, filter_doc, projection, limit)
     raise ValueError(f"unknown http mode {mode!r}")

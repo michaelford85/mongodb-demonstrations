@@ -55,12 +55,22 @@ def run_topology_benchmark(config: LabConfig, topo: TopologyConfig, modes: list[
         extra["ping_ms"] = round(ping(driver_client), 3)
 
     for mode in modes:
-        if mode in ("http_persistent", "http_persistent_new_tls"):
-            # with externally managed sessions, pre-generate the id so
-            # hash-based session affinity can stick the initialize too
+        if mode in HTTP_MODES:
+            # every HTTP mode shares one keep-alive connection pool; only
+            # http_persistent_new_tls pays a fresh TCP+TLS per request. This
+            # keeps session behavior separate from TLS cost.
             client = _persistent_client(mode, url,
-                                        session_id=reused_external_id if topo.externally_managed_sessions else None)
-            client.initialize()
+                                        session_id=reused_external_id if (topo.externally_managed_sessions and mode in ("http_persistent", "http_persistent_new_tls", "http_external_session_reused_id")) else None)
+            if mode not in ("http_session_per_call", "http_external_session_new_id",
+                            "http_external_session_reused_id"):
+                # reused_id's session comes from implicit re-initialization on
+                # its first call (the id was already initialized by
+                # http_persistent's client); session_per_call initializes per
+                # call; new_id never initializes.
+                try:
+                    client.initialize()
+                except Exception:
+                    raise RuntimeError(f"initialize failed during client creation for mode {mode!r}")
             persistent_clients[mode] = client
 
     try:
