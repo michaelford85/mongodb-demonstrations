@@ -47,7 +47,10 @@ services:
   # --- replica services are rendered here by scripts/render_topology.sh ---
 
   proxy:
-    image: nginx:alpine
+    build:
+      context: .
+      dockerfile: proxy.Dockerfile
+    image: mcp-latency-lab/proxy:latest
     ports:
       - "127.0.0.1:8443:8443"
     volumes:
@@ -62,7 +65,7 @@ services:
       sh -c "ln -sf /dev/stdout /var/log/nginx/access.log;
              ln -sf /dev/stderr /var/log/nginx/error.log;
              if [ \"$$NET_DELAY_MS\" != \"0\" ]; then
-               tc qdisc add dev eth0 root netem delay $$NET_DELAY_MS ms 2ms;
+               tc qdisc add dev eth0 root netem delay $${NET_DELAY_MS}ms 2ms;
              fi;
              nginx -g 'daemon off;'"
 
