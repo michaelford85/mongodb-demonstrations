@@ -182,7 +182,9 @@ class HttpMcpClient:
 
     def call_find(self, database: str, collection: str, filter_doc: dict,
                   projection: dict | None = None, limit: int = 10) -> HttpCallResult:
-        self.last_timings = []
+        # timings ACCUMULATE in last_timings across initialize/notification/
+        # call/delete; the result reports the slice covering this call
+        start_idx = len(self.last_timings)
         t0 = time.perf_counter()
         response = self._post({
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -203,7 +205,7 @@ class HttpMcpClient:
                 total = structured.get("queryResultsCount")
         return HttpCallResult(
             call_ms=round(call_ms, 3),
-            timings=list(self.last_timings),
+            timings=list(self.last_timings[start_idx:]),
             docs=docs,
             doc_count=len(docs),
             total_count=total,
@@ -269,11 +271,16 @@ def run_http_call(mode: str, url: str, database: str, collection: str,
     (created once by the runner); it is only closed by the caller.
     """
     if mode == "http_session_per_call":
+        # end-to-end: initialize + notification + find + DELETE, since a
+        # session-per-call runtime pays all of it per request
         client = HttpMcpClient(url, session_id=external_session_id)
         try:
+            t0 = time.perf_counter()
             client.initialize()
             result = client.call_find(database, collection, filter_doc, projection, limit)
             client.delete_session()
+            result.call_ms = round((time.perf_counter() - t0) * 1000, 3)
+            result.timings = list(client.last_timings)  # every request of the session
             return result
         finally:
             client.close()

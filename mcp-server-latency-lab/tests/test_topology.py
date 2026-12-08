@@ -133,3 +133,20 @@ def test_http_timing_hooks_with_mock_transport(monkeypatch):
 def test_http_timing_record_fields():
     t = HttpTiming(kind="tools/call")
     assert t.total_ms == 0.0 and t.status == 0
+
+
+def test_session_per_call_counts_all_requests(monkeypatch):
+    """Regression: session setup requests (initialize, notification, DELETE)
+    must be included in the per-call request count and timings — a
+    session-per-call runtime pays them on every call."""
+    client = HttpMcpClient("https://127.0.0.1:8443/mcp")
+    fake = _FakeHttpClient()
+    monkeypatch.setattr(client, "_client", fake)
+    t0 = __import__("time").perf_counter()
+    client.initialize()
+    result = client.call_find("db", "coll", {"accountId": "x"})
+    client.delete_session()
+    result.call_ms = (__import__("time").perf_counter() - t0) * 1000
+    result.timings = list(client.last_timings)
+    assert fake.requests == ["initialize", "notifications/initialized", "tools/call", "delete"]
+    assert result.http_requests_per_call == 4
