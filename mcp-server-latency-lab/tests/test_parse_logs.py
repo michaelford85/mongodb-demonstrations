@@ -20,6 +20,25 @@ def test_parse_server_line_extracts_request_id():
     assert event["replica"] == "mcp-1"
 
 
+def test_parse_server_line_paren_attribute_format():
+    # format observed in real docker-composed stderr logs of the pinned version
+    line = "[DEBUG] 1003001 - tool: Executing tool find (x-request-id=5cbab60ffe415acd4dd02ad8f3d453a3)"
+    event = parse_server_line(line, "mcp-1", 0.0)
+    assert event["request_id"] == "5cbab60ffe415acd4dd02ad8f3d453a3"
+
+
+def test_parse_compose_log_both_layouts(tmp_path):
+    log = tmp_path / "merged.log"
+    log.write_text(
+        "2026-12-08T22:10:00.035Z mcp-1  | [DEBUG] 1003001 - tool: Executing tool find (x-request-id=r1)\n"
+        "mcp-2-1  | 2026-12-08T22:10:01.035087926Z [DEBUG] 1003001 - tool: Executed tool find (x-request-id=r2)\n"
+    )
+    events = parse_server_log(log)
+    assert [e["replica"] for e in events] == ["mcp-1", "mcp-2-1"]
+    assert [e["request_id"] for e in events] == ["r1", "r2"]
+    assert events[1]["ts"] > events[0]["ts"]
+
+
 def test_parse_registration_line():
     line = ("[DEBUG] 1003003 - tool: Prevented registration of find because "
             "read-only mode is enabled, its operation type, `create`, is disabled in the config")

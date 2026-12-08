@@ -18,7 +18,7 @@ x-mcp-env: &mcp-env
   MDB_MCP_DANGEROUS_HOST_BINDING: "true"
   MDB_MCP_READ_ONLY: "true"
   MDB_MCP_INDEX_CHECK: "false"
-  MDB_MCP_DISABLED_TOOLS: "${MCP_DISABLED_TOOLS}"
+  MDB_MCP_DISABLED_TOOLS: "${MCP_DISABLED_TOOLS:-connect,disconnect,insert-many,create-index,drop-index,update-many,rename-collection,create-collection,delete-many,drop-collection,drop-database,atlas-list-orgs,atlas-list-projects,atlas-create-project,atlas-list-clusters,atlas-inspect-cluster,atlas-create-free-cluster,atlas-connect-cluster,atlas-get-regions,atlas-upgrade-cluster,atlas-create-cluster,atlas-pause-resume-cluster,atlas-inspect-access-list,atlas-create-access-list,atlas-list-db-users,atlas-create-db-user,atlas-list-alerts,atlas-get-performance-advisor,atlas-load-sample-dataset,remote-atlas-connect,atlas-streams-discover,atlas-streams-build,atlas-streams-manage,atlas-streams-teardown,atlas-local-list-deployments,atlas-local-create-deployment,atlas-local-connect-deployment,atlas-local-delete-deployment,export,mongodb-logs,list-knowledge-sources,search-knowledge}"
   MDB_MCP_QUERY_COUNT_TIMEOUT_MS: "${MCP_QUERY_COUNT_TIMEOUT_MS:-100}"
   MDB_MCP_TIMEOUT_MS: "${MCP_TIMEOUT_MS:-30000}"
   MDB_MCP_MAX_DOCUMENTS_PER_QUERY: "${MCP_MAX_DOCUMENTS_PER_QUERY:-50}"
@@ -59,7 +59,9 @@ services:
       NET_DELAY_MS: "${NET_DELAY_MS:-0}"
     depends_on: []   # rendered
     command: >
-      sh -c "if [ \"$$NET_DELAY_MS\" != \"0\" ]; then
+      sh -c "ln -sf /dev/stdout /var/log/nginx/access.log;
+             ln -sf /dev/stderr /var/log/nginx/error.log;
+             if [ \"$$NET_DELAY_MS\" != \"0\" ]; then
                tc qdisc add dev eth0 root netem delay $$NET_DELAY_MS ms 2ms;
              fi;
              nginx -g 'daemon off;'"

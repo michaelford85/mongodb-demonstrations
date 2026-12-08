@@ -1,7 +1,7 @@
-> Rendered by scripts/render_nginx_conf.sh from nginx.conf.template.
-> Keep mcp-session-id flowing both ways (headers pass through by default),
-> generate/forward x-request-id for per-request correlation, and tag the
-> chosen upstream so clients and logs can see which replica served.
+# Rendered by scripts/render_topology.sh from nginx.conf.template.
+# Keep mcp-session-id flowing both ways (headers pass through by default),
+# generate/forward x-request-id for per-request correlation, and tag the
+# chosen upstream so clients and logs can see which replica served.
 
 upstream mcp_backend {
     # MODE: round_robin | sticky_session | single_replica

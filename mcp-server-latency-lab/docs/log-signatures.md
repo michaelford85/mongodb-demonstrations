@@ -23,7 +23,10 @@ not seen the session id.
 1700000000.302 mcp-2  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-0002"}
 ```
 
-Parser output for this request (`analysis/parse_logs.py`):
+Parser output for this request (`analysis/parse_logs.py`; in real
+docker-composed logs the correlation id renders as
+`(x-request-id=<id>)` after the message — the parser accepts both that and
+the JSON-attributes form):
 
 ```json
 {

@@ -29,8 +29,12 @@ LINE_RE = re.compile(
     r"^\[(?P<level>DEBUG|INFO|WARNING|ERROR)\]\s+(?P<log_id>\d+)\s+-\s+"
     r"(?P<context>[\w]+):\s+(?P<message>.*)$"
 )
-# x-request-id appears in the attributes object of tool-execution lines
+# Tool-execution and registration lines carry the correlation id in two
+# observed formats: `attributes: {"x-request-id": "..."}` (JSON attributes)
+# and `(x-request-id=<id>)` (rendered attribute suffix, seen in
+# docker-composed stderr logs of the pinned version).
 ATTR_RE = re.compile(r"attributes:\s*(\{.*\})")
+REQ_ID_PAREN_RE = re.compile(r"\(x-request-id=(?P<rid>[0-9a-zA-Z-]+)\)")
 SESSION_ID_RE = re.compile(r"Session with ID (?P<sid>[0-9a-f-]+)")
 
 REGISTRATION_ID = "1003003"
@@ -56,6 +60,10 @@ def parse_server_line(line: str, replica: str, fallback_ts: float | None = None)
                 event["request_id"] = attrs.get("x-request-id")
             except json.JSONDecodeError:
                 pass
+        if not event.get("request_id"):
+            paren = REQ_ID_PAREN_RE.search(event["message"])
+            if paren:
+                event["request_id"] = paren.group("rid")
     sid = SESSION_ID_RE.search(event["message"])
     if sid:
         event["session_id"] = sid.group("sid")
@@ -65,37 +73,55 @@ def parse_server_line(line: str, replica: str, fallback_ts: float | None = None)
 def parse_server_log(path: str | Path) -> list[dict]:
     """Parse `docker compose logs --timestamps` output for all replicas.
 
-    Lines look like:
-        <ts> mcp-1  | [DEBUG] 1003001 - tool: Executing tool find
+    Handles both observed layouts:
+        <ts> mcp-1  | [DEBUG] ...
+        mcp-1  | <ISO ts> [DEBUG] ...
     """
     events = []
     for raw in Path(path).read_text().splitlines():
-        m = re.match(r"^(?P<ts>\S+)\s+(?P<replica>\S+?)\s*\|\s*(?P<rest>.*)$", raw)
-        if not m:
+        # layout A: "<ts> <replica> | <rest>"   (older compose)
+        # layout B: "<replica> | <ISO ts> <rest>" (newer compose)
+        m_a = re.match(r"^(?P<ts>\S+)\s+(?P<replica>[\w-]+)\s*\|\s*(?P<rest>.*)$", raw)
+        m_b = re.match(r"^(?P<replica>[\w-]+)\s*\|\s*(?P<ts>\S+)\s+(?P<rest>.*)$", raw)
+        if m_a:
+            ts_raw, replica, rest = m_a.group("ts"), m_a.group("replica"), m_a.group("rest")
+        elif m_b:
+            replica, ts_raw, rest = m_b.group("replica"), m_b.group("ts"), m_b.group("rest")
+        else:
             continue
-        ts = _ts_to_ms(m.group("ts"))
-        event = parse_server_line(m.group("rest"), m.group("replica"), ts)
+        ts = _ts_to_ms(ts_raw)
+        event = parse_server_line(rest, replica, ts)
         if event:
             events.append(event)
     return events
 
 
 _TS_RE = re.compile(r"(?P<h>\d+):(?P<m>\d+):(?P<s>\d+)")
+_ISO_TS_RE = re.compile(r"(\d+):(\d+):(\d+)(?:\.(\d+))?")
 
 
 def _ts_to_ms(ts: str) -> float:
-    m = _TS_RE.search(ts)
+    # ISO timestamps (docker compose --timestamps) and bare wall-clock times
+    m = _ISO_TS_RE.search(ts)
     if not m:
         return 0.0
-    g = m.groupdict()
-    return (int(g["h"]) * 3600 + int(g["m"]) * 60 + float(g["s"])) * 1000
+    h, mi, s = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    frac = float(m.group(4) or 0)
+    # normalize fraction digits to milliseconds
+    frac_str = str(m.group(4) or "")
+    frac_ms = (int(frac_str) / 10 ** len(frac_str) * 1000) if frac_str else 0.0
+    return (h * 3600 + mi * 60 + s) * 1000 + frac_ms
 
 
 def parse_proxy_log(path: str | Path) -> list[dict]:
     entries = []
     for raw in Path(path).read_text().splitlines():
+        # tolerate docker compose prefixes: "<name> | {json}" / "<ts> <name> | {json}"
+        m = re.search(r"\{.*\}\s*$", raw)
+        if not m:
+            continue
         try:
-            entry = json.loads(raw)
+            entry = json.loads(m.group(0))
         except json.JSONDecodeError:
             continue
         if "request_id" in entry:

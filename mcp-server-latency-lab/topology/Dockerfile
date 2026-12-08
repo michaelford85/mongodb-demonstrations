@@ -1,5 +1,7 @@
 # The pinned MCP server, built from the subfolder's lock file (never npx @latest).
-FROM node:22-alpine
+# Debian-based image: some transitive dependencies (kerberos) ship prebuilt
+# binaries for glibc only and have no musl/arm64 builds.
+FROM node:22-slim
 
 WORKDIR /app
 COPY package.json package-lock.json ./

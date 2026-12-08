@@ -112,15 +112,24 @@ def _build_find_args(database: str, collection: str, filter_doc: dict,
 class HttpMcpClient:
     """A minimal streamable-HTTP MCP client with per-request timing hooks."""
 
-    def __init__(self, url: str, verify_tls: bool = False, keepalive: bool = True):
+    def __init__(self, url: str, verify_tls: bool = False, keepalive: bool = True,
+                 session_id: str | None = None):
         self.url = url
-        self.session_id: str | None = None
+        # Pre-generated (client-managed) session id. When set, it is sent on
+        # EVERY request including initialize, which is what makes hash-based
+        # session affinity work: affinity on mcp-session-id cannot stick the
+        # initialize request itself (it carries no id yet, so it hashes as ""
+        # and may land on a replica that the minted id then doesn't map to).
+        # Requires MDB_MCP_EXTERNALLY_MANAGED_SESSIONS=true on the servers.
+        self.session_id = session_id
         self.keepalive = keepalive
-        self._transport = httpx.HTTPTransport(retries=0) if keepalive else httpx.HTTPTransport(retries=0, keepalive_expiry=0.0)
+        # TLS verification is off for the lab's self-signed proxy cert.
+        # keepalive off ⇒ httpx opens a new TCP+TLS connection per request
+        # (Connection: close makes the server close it after each response).
         self._client = httpx.Client(
-            transport=self._transport,
-            verify=verify_tls,  # self-signed lab cert
+            verify=verify_tls,
             timeout=httpx.Timeout(30.0),
+            headers={"Connection": "close"} if not keepalive else {},
         )
         self.last_timings: list[HttpTiming] = []
 
@@ -132,8 +141,11 @@ class HttpMcpClient:
         request_id = uuid.uuid4().hex
 
         t0 = time.perf_counter()
+        headers = dict(JSON_HEADERS)
+        if self.session_id:
+            headers["mcp-session-id"] = self.session_id
         with self._client.stream(
-            "POST", self.url, json=payload, headers=JSON_HEADERS,
+            "POST", self.url, json=payload, headers=headers,
         ) as response:
             timing.status = response.status_code
             timing.session_id = response.headers.get("mcp-session-id")
@@ -257,7 +269,7 @@ def run_http_call(mode: str, url: str, database: str, collection: str,
     (created once by the runner); it is only closed by the caller.
     """
     if mode == "http_session_per_call":
-        client = HttpMcpClient(url)
+        client = HttpMcpClient(url, session_id=external_session_id)
         try:
             client.initialize()
             result = client.call_find(database, collection, filter_doc, projection, limit)

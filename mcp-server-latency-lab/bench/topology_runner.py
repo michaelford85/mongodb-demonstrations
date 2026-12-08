@@ -15,8 +15,8 @@ from .stats import summarize
 from .topology_config import TopologyConfig
 
 
-def _persistent_client(mode: str, url: str) -> HttpMcpClient:
-    return HttpMcpClient(url, keepalive=(mode != "http_persistent_new_tls"))
+def _persistent_client(mode: str, url: str, session_id: str | None = None) -> HttpMcpClient:
+    return HttpMcpClient(url, keepalive=(mode != "http_persistent_new_tls"), session_id=session_id)
 
 
 def run_topology_benchmark(config: LabConfig, topo: TopologyConfig, modes: list[str],
@@ -56,7 +56,10 @@ def run_topology_benchmark(config: LabConfig, topo: TopologyConfig, modes: list[
 
     for mode in modes:
         if mode in ("http_persistent", "http_persistent_new_tls"):
-            client = _persistent_client(mode, url)
+            # with externally managed sessions, pre-generate the id so
+            # hash-based session affinity can stick the initialize too
+            client = _persistent_client(mode, url,
+                                        session_id=reused_external_id if topo.externally_managed_sessions else None)
             client.initialize()
             persistent_clients[mode] = client
 
@@ -73,7 +76,18 @@ def run_topology_benchmark(config: LabConfig, topo: TopologyConfig, modes: list[
                     r["upstream"] = None
                 elif mode in HTTP_MODES:
                     pc = persistent_clients.get(mode)
-                    ext_id = reused_external_id if mode == "http_external_session_reused_id" else None
+                    if mode == "http_external_session_new_id":
+                        ext_id = None  # fresh client-generated id per call
+                    elif mode == "http_external_session_reused_id":
+                        ext_id = reused_external_id
+                    else:
+                        # persistent modes pass the shared id only when
+                        # sessions are externally managed (needed for
+                        # hash-based affinity to stick the initialize)
+                        ext_id = reused_external_id if (
+                            topo.externally_managed_sessions and mode == "http_persistent"
+                            or (topo.externally_managed_sessions and mode == "http_persistent_new_tls")
+                        ) else (uuid.uuid4().hex if topo.externally_managed_sessions and mode == "http_session_per_call" else None)
                     result = run_http_call(mode, url, DATABASE, COLLECTION, filt,
                                            projection, limit, persistent_client=pc,
                                            external_session_id=ext_id)
