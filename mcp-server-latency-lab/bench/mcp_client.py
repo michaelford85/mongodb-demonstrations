@@ -61,7 +61,14 @@ async def mcp_session(config: LabConfig, connection_uri: str):
     """
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
-    from mcp.client.streamable_http import streamablehttp_client
+
+    try:
+        # mcp SDK 2.x renamed the client and yields a (read, write) tuple
+        from mcp.client.streamable_http import streamable_http_client as _http_cm
+        _http_yields_two = True
+    except ImportError:  # mcp SDK 1.x
+        from mcp.client.streamable_http import streamablehttp_client as _http_cm  # type: ignore
+        _http_yields_two = False
 
     command, args = server_command(config)
     # the log directory must be gitignored and readable only by its owner
@@ -78,8 +85,9 @@ async def mcp_session(config: LabConfig, connection_uri: str):
     if config.mcp_transport == "http":
         url = f"http://{config.mcp_http_host}:{config.mcp_http_port}/mcp"
         t0 = time.perf_counter()
-        cm = streamablehttp_client(url)
-        read, write, _ = await cm.__aenter__()
+        cm = _http_cm(url)
+        streams = await cm.__aenter__()
+        read, write = streams if _http_yields_two else (streams[0], streams[1])
         spawn_ms = (time.perf_counter() - t0) * 1000
         try:
             t1 = time.perf_counter()
@@ -151,10 +159,14 @@ async def call_find(session, database: str, collection: str, filter_doc: dict,
 
 async def list_tools(session) -> list[dict]:
     result = await session.list_tools()
-    return [
-        {"name": tool.name, "schema_json": json.dumps(tool.inputSchema, separators=(",", ":"))}
-        for tool in result.tools
-    ]
+    schemas = []
+    for tool in result.tools:
+        # mcp SDK 1.x: tool.inputSchema; 2.x: tool.input_schema
+        schema = getattr(tool, "input_schema", None)
+        if schema is None:
+            schema = getattr(tool, "inputSchema", {})
+        schemas.append({"name": tool.name, "schema_json": json.dumps(schema, separators=(",", ":"))})
+    return schemas
 
 
 def tool_schema_bytes(tools: list[dict]) -> int:
