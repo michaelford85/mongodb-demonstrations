@@ -1,0 +1,3 @@
+{"ts":"2026-12-08T12:01:00Z","request_id":"req-a1","session_id":"44444444-4444-4444-4444-444444444444","method":"POST","uri":"/mcp","status":200,"upstream":"10.0.0.11:3000","upstream_response_time":"0.003","request_time":"0.120","body_bytes":1200}
+{"ts":"2026-12-08T12:01:00Z","request_id":"req-a2","session_id":"44444444-4444-4444-4444-444444444444","method":"POST","uri":"/mcp","status":200,"upstream":"10.0.0.12:3000","upstream_response_time":"0.070","request_time":"0.195","body_bytes":1200}
+{"ts":"2026-12-08T12:01:00Z","request_id":"req-a3","session_id":"44444444-4444-4444-4444-444444444444","method":"POST","uri":"/mcp","status":200,"upstream":"10.0.0.11:3000","upstream_response_time":"0.002","request_time":"0.118","body_bytes":1200}

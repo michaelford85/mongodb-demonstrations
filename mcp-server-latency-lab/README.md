@@ -135,6 +135,10 @@ Copy `.env.example` to `.env` and set:
 | `MCP_LOGGERS`, `MCP_LOG_PATH` | Server logging; the log dir is gitignored, owner-only permissions |
 | `BENCH_ITERATIONS` / `BENCH_WARMUP` / `BENCH_CONCURRENCY` | Benchmark settings (50 / 5 / 1) |
 | `DOC_SCALE` / `RANDOM_SEED` | `small` (~50k docs) / `default` (~800k) / `large`; deterministic seed |
+| `PROXY_MODE` / `MCP_REPLICAS` / `NET_DELAY_MS` | HTTP topology: `round_robin` \| `sticky_session` \| `single_replica`; replica count; one-way delay (0 default) |
+| `MDB_MCP_EXTERNALLY_MANAGED_SESSIONS` | Topology servers accept client-generated session ids |
+| `MDB_MCP_HTTP_RESPONSE_TYPE` | `sse` (default) or `json` for the topology servers |
+| `MDB_MCP_MAX_SESSIONS` / `MDB_MCP_IDLE_TIMEOUT_MS` | Session-store caps for the topology servers (1000 / 600000) |
 
 Credentials are never echoed; connection strings are redacted before logging
 (`bench.config.redact_uri`).
@@ -179,6 +183,62 @@ cp .env.example .env   # then fill in ATLAS_URI_RW / ATLAS_URI_RO
 Results land in the gitignored `results/` folder (JSONL per call + summary
 JSON + CSV, with a secrets-free configuration snapshot). Compare saved runs
 in the app's Benchmark tab.
+
+## HTTP topology (replicas behind a proxy)
+
+To reproduce a production-like deployment — several MCP server replicas
+over streamable HTTP behind an nginx proxy with TLS, with the client on a
+delayed network path — use the `topology/` folder:
+
+```mermaid
+flowchart LR
+    C["Client (bench CLI / Streamlit)\nseparate process or host"] -->|"optional delay\nNET_DELAY_MS (tc netem)"| P["nginx proxy (TLS, self-signed)\nround_robin | sticky_session | single_replica\nadds x-request-id, x-upstream"]
+    P --> R1["mcp replica 1\n(streamable HTTP)"]
+    P --> R2["mcp replica 2\n(streamable HTTP)"]
+    R1 --> A[("Atlas cluster\nATLAS_URI_RO")]
+    R2 --> A
+```
+
+```bash
+make topology-up      # PROXY_MODE=round_robin MCP_REPLICAS=2 NET_DELAY_MS=0
+make topology-logs    # merge replica + proxy logs (docker compose logs --timestamps)
+make topology-down
+# then correlate and analyze:
+.venv/bin/python analysis/parse_logs.py topology/logs/merged.log topology/logs/proxy.jsonl
+# or run the scripted experiment matrix (experiments 1-6):
+./scripts/run_topology_matrix.sh
+```
+
+New client modes (CLI: `python -m bench run-http`): `http_session_per_call`,
+`http_persistent`, `http_external_session_new_id`,
+`http_external_session_reused_id`, `http_persistent_new_tls`, with
+`driver_warm` as the baseline from the same host. Each request records
+TTFB, body time, the serving replica (`x-upstream` header), the MCP session
+id, and the number of HTTP requests per tool call. **Documented limitation:**
+httpx event hooks cannot split DNS, TCP connect, and TLS; they are folded
+into the TTFB component.
+
+The Streamlit app's **HTTP topology** tab renders request waterfalls, the
+instances-created-per-100-requests metric, and cross-replica session
+counts — online or from saved results.
+
+### Interpreting results
+
+No conclusions are stated here; each experiment confirms or rules out one
+hypothesis:
+
+| Experiment | If the gap shows up... | Hypothesis confirmed / ruled out |
+| --- | --- | --- |
+| 1. `driver_warm` vs `http_persistent` (single replica, no delay) | ...even with one warm session and no distance: the residual is protocol + serialization + count step | Rules out cold start and affinity; confirms the MCP-over-HTTP floor |
+| 2. `http_session_per_call` vs `http_persistent` | ...mostly in session-per-call mode, with a registration block before every call | Session/instance setup dominates — keep sessions persistent |
+| 3. `http_external_session_new_id` vs `..._reused_id` | ...only in the new-id mode, and the parser shows implicit re-initialization (`1006010`) on the replicas | Unseen session ids force implicit instance creation per request |
+| 4. `round_robin` vs `sticky_session` | ...round_robin shows cross-replica sessions and per-replica instance builds; sticky removes them | Session affinity (or its absence) explains intermittent spikes |
+| 5. `http_persistent` vs `http_persistent_new_tls` | ...only the new-TLS mode slows down | TLS/TCP setup per request dominates; keep-alive matters |
+| 6. Delay sweep 0/5/20 ms | ...the gap grows with delay in proportion to the HTTP requests per tool call | Round-trip count multiplies distance |
+
+Cross-check the server-side picture with `analysis/parse_logs.py`: if
+`tool_exec_ms` stays at a few milliseconds while `client_total_ms` is in
+the hundreds, the cost is transport, session, or proxy — not the database.
 
 ## Cleanup
 

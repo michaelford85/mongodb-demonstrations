@@ -252,3 +252,28 @@ the `dangerousHostBinding` requirement for non-loopback HTTP binding.
 Upgrades can change agent behavior and latency, so retest after each one.
 
 [Release notes](https://www.mongodb.com/docs/mcp-server/local-mcp/release-notes/)
+
+## 15. Over HTTP, keep sessions persistent and pinned to a replica
+
+Verified in this lab (see `docs/http-session-internals.md` for the source
+analysis and `docs/log-signatures.md` for the signatures):
+
+- Over streamable HTTP, keep the MCP session alive for the agent worker's
+  lifetime. A session-per-request pattern pays a full server-instance build
+  (the `Prevented registration` block) on every call — the server emits it
+  per instance, and a warm session never shows it.
+- When running more than one replica behind a load balancer, use session
+  affinity on `mcp-session-id`, or `externallyManagedSessions` with a
+  runtime that reuses ids. Without either, a request that lands on a
+  replica that has not seen the id forces an implicit re-initialization —
+  a new instance on that replica, mid-session.
+- An agent runtime that manages sessions itself (a fresh session id or a
+  fresh session per invocation) turns every call into a cold call. Confirm
+  what your runtime does before blaming the database.
+- The MongoDB client and pool for the preconfigured connection are
+  process-wide and shared by all sessions on a replica (verified in source,
+  `docs/http-session-internals.md#2`); instance creation does not reopen
+  the pool. Connection setup is a per-replica-process cost, which is
+  another reason to keep sessions pinned.
+
+[Options](https://www.mongodb.com/docs/mcp-server/local-mcp/configuration/options/)

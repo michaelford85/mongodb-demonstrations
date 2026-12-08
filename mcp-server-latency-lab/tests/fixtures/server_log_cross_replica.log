@@ -1,0 +1,14 @@
+# Hand-written lab fixture: a cross-replica session. One client session id;
+# requests 1 and 3 land on mcp-1 (warm), request 2 lands on mcp-2, which has
+# never seen the id and must implicitly re-initialize (new instance there).
+1700000010.100 mcp-1  | [INFO] 1000002 - server: Server with version 3.4.0 started and agent runner {"name":"mcp","version":"0.1.0"}
+1700000010.100 mcp-1  | [DEBUG] 1003003 - tool: Prevented registration of create-collection because read-only mode is enabled, its operation type, `create`, is disabled in the config
+1700000010.150 mcp-1  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-a1"}
+1700000010.152 mcp-1  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-a1"}
+1700000010.250 mcp-2  | [INFO] 1000002 - server: Server with version 3.4.0 started and agent runner {"name":"mcp","version":"0.1.0"}
+1700000010.251 mcp-2  | [DEBUG] 1006010 - streamableHttpTransport: Session with ID 44444444-4444-4444-4444-444444444444 not found, implicitly re-initializing
+1700000010.251 mcp-2  | [DEBUG] 1003003 - tool: Prevented registration of drop-collection because read-only mode is enabled, its operation type, `delete`, is disabled in the config
+1700000010.320 mcp-2  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-a2"}
+1700000010.322 mcp-2  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-a2"}
+1700000010.420 mcp-1  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-a3"}
+1700000010.421 mcp-1  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-a3"}

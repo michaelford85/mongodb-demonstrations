@@ -1,0 +1,44 @@
+> Rendered by scripts/render_nginx_conf.sh from nginx.conf.template.
+> Keep mcp-session-id flowing both ways (headers pass through by default),
+> generate/forward x-request-id for per-request correlation, and tag the
+> chosen upstream so clients and logs can see which replica served.
+
+upstream mcp_backend {
+    # MODE: round_robin | sticky_session | single_replica
+    # rendered per mode; see scripts/render_nginx_conf.sh
+    server mcp-1:3000;
+}
+
+log_format json_log escape=json
+    '{"ts":"$time_iso8601",'
+    '"request_id":"$request_id",'
+    '"session_id":"$http_mcp_session_id",'
+    '"method":"$request_method",'
+    '"uri":"$uri",'
+    '"status":$status,'
+    '"upstream":"$upstream_addr",'
+    '"upstream_response_time":"$upstream_response_time",'
+    '"request_time":"$request_time",'
+    '"body_bytes":$body_bytes_sent}';
+
+server {
+    listen 8443 ssl;
+    ssl_certificate     /etc/nginx/certs/tls.crt;
+    ssl_certificate_key /etc/nginx/certs/tls.key;
+    access_log /var/log/nginx/access.log json_log;
+
+    location /mcp {
+        # correlation: generate a request id if the client sent none
+        proxy_set_header x-request-id $request_id;
+        # mcp-session-id and other headers pass through by default;
+        # explicit for clarity:
+        proxy_set_header mcp-session-id $http_mcp_session_id;
+        # expose the chosen replica to the client and to result files
+        add_header x-upstream $upstream_addr always;
+        proxy_pass http://mcp_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;   # SSE responses must not be buffered
+        proxy_read_timeout 75s;
+    }
+}

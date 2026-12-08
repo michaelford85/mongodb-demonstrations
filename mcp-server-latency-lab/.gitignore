@@ -9,3 +9,7 @@ results/
 logs/
 data/generated/
 .pytest_cache/
+topology/certs/
+topology/logs/
+topology/nginx.conf
+topology/docker-compose.yml

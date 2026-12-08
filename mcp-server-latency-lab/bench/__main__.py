@@ -94,10 +94,57 @@ def main() -> int:
     run_p.add_argument("--limit", type=int, default=None)
     run_p.add_argument("--status", action="store_true", help="Print status and ping, then exit")
 
+    http_p = sub.add_parser("run-http", help="Run the HTTP-topology benchmark")
+    http_p.add_argument("--modes", default="driver_warm,http_persistent",
+                        help="comma-separated: driver_warm | driver_find_plus_count | "
+                             "http_session_per_call | http_persistent | "
+                             "http_external_session_new_id | http_external_session_reused_id | "
+                             "http_persistent_new_tls")
+    http_p.add_argument("--iterations", type=int, default=None)
+    http_p.add_argument("--warmup", type=int, default=None)
+    http_p.add_argument("--filter-variant", default="acct_rule",
+                        choices=["acct_rule", "acct_rule_current", "with_id_floor"])
+    http_p.add_argument("--limit", type=int, default=10)
+    http_p.add_argument("--proxy-mode", default="round_robin",
+                        choices=["round_robin", "sticky_session", "single_replica"])
+    http_p.add_argument("--replicas", type=int, default=2)
+    http_p.add_argument("--net-delay-ms", type=int, default=0)
+    http_p.add_argument("--externally-managed-sessions", action="store_true")
+    http_p.add_argument("--proxy-url", default=None)
+
     args = parser.parse_args()
     if args.command == "run":
         return cmd_run(args)
+    if args.command == "run-http":
+        return cmd_run_http(args)
     return 2
+
+
+def cmd_run_http(args: argparse.Namespace) -> int:
+    from bench.http_modes import HTTP_MODES
+    from bench.topology_config import TopologyConfig
+    from bench.topology_runner import run_topology_benchmark
+
+    config = LabConfig.load()
+    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    topo = TopologyConfig(
+        proxy_mode=args.proxy_mode,
+        replicas=args.replicas,
+        net_delay_ms=args.net_delay_ms,
+        externally_managed_sessions=args.externally_managed_sessions,
+        proxy_url=args.proxy_url or TopologyConfig.proxy_url,
+    )
+    if any(m in HTTP_MODES for m in modes) and config.ro_fell_back_to_rw:
+        print("note: the topology server uses ATLAS_URI_RO for its preconfigured connection.",
+              file=sys.stderr)
+    result = run_topology_benchmark(
+        config, topo, modes, load_lookups(),
+        variant=args.filter_variant, limit=args.limit,
+        iterations=args.iterations, warmup=args.warmup,
+    )
+    print(json.dumps(result["summaries"], indent=2, default=str))
+    print(f"\nWrote results to {result['summary_path']}")
+    return 0
 
 
 if __name__ == "__main__":

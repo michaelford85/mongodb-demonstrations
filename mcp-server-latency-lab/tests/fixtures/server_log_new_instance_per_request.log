@@ -1,0 +1,18 @@
+# Hand-written lab fixture: replica stderr logs in the format
+# `docker compose logs --timestamps` produces, showing the
+# "new instance per request" signature — a registration block immediately
+# before each tool execution, on alternating replicas.
+1700000000.101 mcp-1  | [DEBUG] 1003003 - tool: Prevented registration of aggregate-db because read-only mode is enabled, its operation type, `create`, is disabled in the config
+1700000000.101 mcp-1  | [DEBUG] 1003003 - tool: Prevented registration of create-collection because read-only mode is enabled, its operation type, `create`, is disabled in the config
+1700000000.102 mcp-1  | [INFO] 1000002 - server: Server with version 3.4.0 started and agent runner {"name":"mcp","version":"0.1.0"}
+1700000000.150 mcp-1  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-0001"}
+1700000000.153 mcp-1  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-0001"}
+1700000000.251 mcp-2  | [DEBUG] 1003003 - tool: Prevented registration of create-collection because read-only mode is enabled, its operation type, `create`, is disabled in the config
+1700000000.251 mcp-2  | [DEBUG] 1003003 - tool: Prevented registration of drop-database because read-only mode is enabled, its operation type, `delete`, is disabled in the config
+1700000000.252 mcp-2  | [INFO] 1000002 - server: Server with version 3.4.0 started and agent runner {"name":"mcp","version":"0.1.0"}
+1700000000.300 mcp-2  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-0002"}
+1700000000.302 mcp-2  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-0002"}
+1700000000.401 mcp-1  | [DEBUG] 1003003 - tool: Prevented registration of update-many because read-only mode is enabled, its operation type, `update`, is disabled in the config
+1700000000.401 mcp-1  | [INFO] 1000002 - server: Server with version 3.4.0 started and agent runner {"name":"mcp","version":"0.1.0"}
+1700000000.450 mcp-1  | [DEBUG] 1003001 - tool: Executing tool find attributes: {"x-request-id": "req-0003"}
+1700000000.452 mcp-1  | [DEBUG] 1003001 - tool: Executed tool find attributes: {"x-request-id": "req-0003"}
