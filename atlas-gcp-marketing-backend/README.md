@@ -100,7 +100,8 @@ gcloud auth application-default login
 
 cp terraform/00-foundation/terraform.tfvars.example terraform/00-foundation/terraform.tfvars
 cp terraform/10-app/terraform.tfvars.example terraform/10-app/terraform.tfvars
-make init && make foundation      # Atlas + GCP foundation (~10 min)
+make init && make foundation      # Atlas + GCP foundation (~10-20 min)
+bash scripts/set_secrets.sh       # version the Atlas URI in Secret Manager
 make build                        # Cloud Build → Artifact Registry
 make app                          # Cloud Run service + jobs + scheduler
 make seed                         # load sample data into Atlas + BigQuery

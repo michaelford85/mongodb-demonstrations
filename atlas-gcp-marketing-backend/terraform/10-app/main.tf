@@ -117,7 +117,7 @@ resource "google_cloud_run_v2_job" "seed" {
         args    = ["/app/seed/seed.py", "--scale", "medium"]
         env {
           name  = "MONGODB_URI"
-          value = "secretref:mongodb-uri"
+          value = "secretref:mongodb-connection-string"
         }
         env {
           name  = "GCP_PROJECT_ID"
@@ -138,7 +138,7 @@ resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
         image = var.sync_image
         env {
           name  = "MONGODB_URI"
-          value = "secretref:mongodb-uri"
+          value = "secretref:mongodb-connection-string"
         }
         env {
           name  = "GCP_PROJECT_ID"
@@ -164,7 +164,7 @@ resource "google_cloud_run_v2_job" "loadtest" {
         }
         env {
           name  = "MONGODB_URI"
-          value = "secretref:mongodb-uri"
+          value = "secretref:mongodb-connection-string"
         }
         env {
           name  = "API_BASE"
