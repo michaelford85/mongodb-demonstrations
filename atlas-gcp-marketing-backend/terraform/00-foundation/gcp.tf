@@ -127,6 +127,8 @@ resource "google_bigquery_dataset" "lake" {
 resource "google_bigquery_table" "leads_export" {
   dataset_id = google_bigquery_dataset.lake.dataset_id
   table_id   = "leads_export"
+  # demo: allow `make destroy` to remove the table without a two-step apply
+  deletion_protection = false
   schema = jsonencode([
     { name = "lead_ref", type = "STRING", mode = "REQUIRED" },
     { name = "country", type = "STRING", mode = "REQUIRED" },
@@ -140,8 +142,9 @@ resource "google_bigquery_table" "leads_export" {
 }
 
 resource "google_bigquery_table" "engagement_export" {
-  dataset_id = google_bigquery_dataset.lake.dataset_id
-  table_id   = "engagement_export"
+  dataset_id          = google_bigquery_dataset.lake.dataset_id
+  table_id            = "engagement_export"
+  deletion_protection = false
   schema = jsonencode([
     { name = "event_id", type = "STRING", mode = "REQUIRED" },
     { name = "lead_ref", type = "STRING", mode = "REQUIRED" },
