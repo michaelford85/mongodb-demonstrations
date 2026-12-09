@@ -49,6 +49,12 @@ cp .env.example .env        # fill in connection details
 |---|---|
 | **[`atlas-servicenow-cmdb-demo/`](./atlas-servicenow-cmdb-demo/)** | Exploratory, read-only sync of Atlas inventory (org → projects → clusters → processes) into a ServiceNow CMDB via the documented IRE API — mock mode with synthetic fixtures needs no credentials, dry-run by default, live writes double-gated. |
 
+## Operational backend on Google Cloud
+
+| Folder | Purpose |
+|---|---|
+| **[`atlas-gcp-marketing-backend/`](./atlas-gcp-marketing-backend/)** | "Art of the possible": Atlas as the operational backend (reads/writes, country isolation, BigQuery→Atlas sync, transactions + TTL cache) for a fictional global marketing platform on Cloud Run — BigQuery stays the lake. |
+
 ## Conventions
 
 - **Python** demos use [PyMongo](https://pymongo.readthedocs.io/) and [`python-dotenv`](https://pypi.org/project/python-dotenv/); `.env` is the single source of truth for connection strings and credentials.

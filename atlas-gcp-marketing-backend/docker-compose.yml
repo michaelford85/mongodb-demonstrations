@@ -1,0 +1,46 @@
+# Local, offline version of the demo: one single-node MongoDB replica set
+# (so change streams and transactions work) plus the API/UI container.
+# The same application code runs locally and on GCP — see api/app/config.py.
+services:
+  mongodb:
+    image: mongodb/mongodb-community-server:8.0-ubuntu2204
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - mongo_data:/data/db
+
+  mongo-init:
+    image: mongodb/mongodb-community-server:8.0-ubuntu2204
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    entrypoint: >
+      bash -c "sleep 3 && mongosh --host mongodb --quiet --eval
+      'rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongodb:27017\"}]})'"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      DEMO_MODE: local
+      LOCAL_KMS_MASTER_KEY: ${LOCAL_KMS_MASTER_KEY:-this-is-a-96-byte-base64-local-master-key-for-demo-use-only-0123456789}
+      LOCAL_BQ_FALLBACK_FILE: /data/local_bq_export.jsonl
+      MAX_POOL_SIZE: "10"
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./local_data:/data
+
+volumes:
+  mongo_data:

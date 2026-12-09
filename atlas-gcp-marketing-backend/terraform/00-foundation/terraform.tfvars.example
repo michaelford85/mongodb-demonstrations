@@ -1,0 +1,7 @@
+# atlas_org_id is set via TF_VAR_atlas_org_id in .env (sourced before make)
+gcp_project_id         = "REPLACE_WITH_GCP_PROJECT_ID"
+gcp_region             = "us-central1"
+cluster_tier           = "M10"
+developer_cidr         = "203.0.113.10/32" # your IP, never 0.0.0.0/0
+enable_in_country_cluster = false           # flip to true to demo the in-country cluster
+in_country_code           = "DE"

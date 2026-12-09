@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACME Ag Marketing Platform</title>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+<style>
+  body { font-family: -apple-system, "Segoe UI", sans-serif; margin: 0; display: flex; height: 100vh; }
+  nav { width: 240px; background: #10312f; color: #fff; padding: 20px; flex-shrink: 0; }
+  nav h1 { font-size: 15px; line-height: 1.4; }
+  nav button { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 10px;
+    background: transparent; color: #dbe7e6; border: none; border-radius: 6px; cursor: pointer; }
+  nav button.active, nav button:hover { background: #1f514d; color: #fff; }
+  main { flex: 1; overflow-y: auto; padding: 24px; background: #f7f8f7; }
+  .banner { background: #eaf3ee; border-left: 4px solid #2e7d54; padding: 10px 14px;
+    margin-bottom: 16px; font-size: 14px; }
+  .card { background: #fff; border: 1px solid #e2e5e3; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  button.act { background: #2e7d54; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+  pre { background: #10241f; color: #cde; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #e2e5e3; padding: 6px 8px; text-align: left; }
+  .blocked { color: #b23b3b; font-weight: 600; }
+  .ok { color: #2e7d54; font-weight: 600; }
+  .diagram { font-family: monospace; white-space: pre; background: #fff; padding: 16px; border: 1px solid #e2e5e3; }
+  input[type=text] { padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+</style>
+</head>
+<body x-data="demo()" x-init="init()">
+  <nav>
+    <h1>ACME Ag Marketing Platform:<br>Art of the Possible on MongoDB Atlas</h1>
+    <button :class="{active: tab===1}" @click="tab=1">1. Performance</button>
+    <button :class="{active: tab===2}" @click="tab=2">2. Country isolation</button>
+    <button :class="{active: tab===3}" @click="tab=3">3. BigQuery &rarr; Atlas sync</button>
+    <button :class="{active: tab===4}" @click="tab=4">4. One database, not three</button>
+    <p style="font-size:11px;color:#9db8b5;margin-top:20px">
+      Fictional company and fictional data. No real customers, no pricing.</p>
+  </nav>
+  <main>
+
+    <!-- Chapter 1 -->
+    <div x-show="tab===1">
+      <div class="banner"><b>Why this matters:</b> ~5 ops/sec average, ~150 ops/sec peak, 80/20
+        read/write — one single-region Atlas cluster serves all four regions. Here we test 10x
+        peak headroom (1,500 ops/sec) and show cross-continent latency from the client's side.</div>
+      <div class="card">
+        <button class="act" @click="runLoadtest()">Run load test (5 / 150 / 1,500 ops/sec)</button>
+        <div style="margin-top:12px" x-show="loadtest.length">
+          <table>
+            <tr><th>Source region</th><th>Target ops/sec</th><th>Throughput</th>
+                <th>p50 ms</th><th>p95 ms</th><th>p99 ms</th></tr>
+            <template x-for="r in loadtest" :key="r.region + r.target_ops_sec">
+              <tr><td x-text="r.region"></td><td x-text="r.target_ops_sec"></td>
+                  <td x-text="r.throughput_ops_sec"></td><td x-text="r.p50_ms"></td>
+                  <td x-text="r.p95_ms"></td><td x-text="r.p99_ms"></td></tr>
+            </template>
+          </table>
+        </div>
+        <p style="font-size:12px;color:#666">Shows the most recent saved run as a fallback if a
+          live run is not possible. Latency differences reflect distance to the single cluster —
+          see docs/scale-out.md for the Global Cluster path.</p>
+      </div>
+    </div>
+
+    <!-- Chapter 2 -->
+    <div x-show="tab===2" x-init="placement()">
+      <div class="banner"><b>Why this matters:</b> users in one country must not read another
+        country's data, and some jurisdictions may require data to stay in country. Placement
+        decides where data is stored; access control and encryption decide who can read it.</div>
+      <div class="card">
+        <h3>1) Data-access layer</h3>
+        <label>User country: <input type="text" x-model="userC" size="3"></label>
+        <label>Requested country: <input type="text" x-model="targetC" size="3"></label>
+        <button class="act" @click="tryRead()">Request leads</button>
+        <pre x-show="readResult" x-text="readResult"></pre>
+      </div>
+      <div class="card">
+        <h3>2) Database users &amp; roles</h3>
+        <button class="act" @click="analystCheck('analyst_de','br')">Connect as analyst_de, read leads_view_br</button>
+        <pre x-show="analyst" x-text="analyst"></pre>
+      </div>
+      <div class="card">
+        <h3>3) Client-side field-level encryption (one data key per country)</h3>
+        <button class="act" @click="decrypt('BR','BR')">BR fields with BR key (works)</button>
+        <button class="act" @click="decrypt('BR','DE')">BR fields with DE key (fails)</button>
+        <pre x-show="decrypted" x-text="decrypted"></pre>
+      </div>
+      <div class="card">
+        <h3>4) Placement</h3>
+        <pre x-text="JSON.stringify(placementInfo, null, 2)"></pre>
+      </div>
+    </div>
+
+    <!-- Chapter 3 -->
+    <div x-show="tab===3" x-init="syncState()">
+      <div class="banner"><b>Why this matters:</b> the app can't query the lake directly, so data
+        is synced into Atlas as an idempotent batch: BigQuery &rarr; Cloud Run job &rarr; bulkWrite
+        upserts. Atlas change streams then react on the Atlas side.</div>
+      <div class="card">
+        <button class="act" @click="runSync()">Run sync now</button>
+        <span style="font-size:12px;color:#666"> run it twice — no duplicates (idempotent upsert on a stable business ID)</span>
+        <pre x-show="syncResult" x-text="JSON.stringify(syncResult, null, 2)"></pre>
+        <p style="font-size:12px;color:#666">Field ownership: source-owned fields update only
+          when <code>source_updated_at</code> is newer; app-owned fields are never overwritten.</p>
+        <p style="font-size:12px;color:#666"><b>Note:</b> Atlas Stream Processing cannot read
+          from BigQuery or Pub/Sub today (Pub/Sub is a sink only). Its fit is the reverse path:
+          Atlas change streams &rarr; Pub/Sub &rarr; BigQuery.</p>
+      </div>
+      <div class="card">
+        <h3>Change streams on Atlas</h3>
+        <table>
+          <tr><th>Time</th><th>Kind</th><th>Summary</th></tr>
+          <template x-for="c in changes"><tr><td x-text="c.at"></td><td x-text="c.kind"></td>
+            <td x-text="c.summary"></td></tr></template>
+        </table>
+      </div>
+    </div>
+
+    <!-- Chapter 4 -->
+    <div x-show="tab===4">
+      <div class="banner"><b>Why this matters:</b> transactions, flexible polymorphic documents,
+        and a built-in TTL cache mean one operational database instead of Postgres + Redis glue.</div>
+      <div class="card">
+        <button class="act" @click="publish()">Publish campaign (multi-document transaction)</button>
+        <button class="act" @click="renderPage()">Read landing page (cache)</button>
+        <pre x-show="oneDbResult" x-text="JSON.stringify(oneDbResult, null, 2)"></pre>
+      </div>
+      <div class="card">
+        <h3>Before / after</h3>
+        <div class="diagram">BEFORE (planned)                          AFTER (this demo)
+Cloud Run                                 Cloud Run (+ Cloud CDN)
+  |  \____________                           |
+  |               |                          v
+  v               v                        MongoDB Atlas
+BigQuery      Postgres + Redis           (operational data,
+(data lake)   (operational + cache)       caching, transactions)
+                                           |
+                                           v
+                                         BigQuery (lake only)</div>
+      </div>
+    </div>
+
+  </main>
+</body>
+<script>
+function demo() {
+  return {
+    tab: 1, loadtest: [], userC: 'DE', targetC: 'BR', readResult: '',
+    analyst: '', decrypted: '', placementInfo: {}, syncResult: '', changes: [],
+    oneDbResult: '',
+    async init() { await this.refreshLoadtest(); },
+    async refreshLoadtest() {
+      const r = await (await fetch('/chapters/1/results')).json();
+      this.loadtest = r.results;
+    },
+    async runLoadtest() {
+      await fetch('/chapters/1/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+      await new Promise(res => setTimeout(res, 1500));
+      await this.refreshLoadtest();
+    },
+    async tryRead() {
+      const r = await fetch(`/chapters/2/leads/${this.targetC}`, {headers: {'X-User-Country': this.userC}});
+      const j = await r.json();
+      this.readResult = r.status === 403 ? 'BLOCKED: ' + j.detail : JSON.stringify(j, null, 2);
+    },
+    async analystCheck(u, c) {
+      this.analyst = JSON.stringify(await (await fetch(`/chapters/2/analyst-check/${u}/${c}`)).json(), null, 2);
+    },
+    async decrypt(lc, kc) {
+      const j = await (await fetch(`/chapters/2/decrypt-check/${lc}/${kc}`)).json();
+      this.decrypted = JSON.stringify(j, null, 2);
+    },
+    async placement() { this.placementInfo = await (await fetch('/chapters/2/placement')).json(); },
+    async runSync() {
+      this.syncResult = await (await fetch('/chapters/3/run', {method: 'POST'})).json();
+      await this.syncState();
+    },
+    async syncState() {
+      const j = await (await fetch('/chapters/3/state')).json();
+      this.changes = j.recent_changes || [];
+    },
+    async publish() {
+      this.oneDbResult = await (await fetch('/chapters/4/publish', {method: 'POST'})).json();
+    },
+    async renderPage() {
+      this.oneDbResult = await (await fetch('/chapters/4/render/soy-rust-watch')).json();
+    },
+  };
+}
+</script>
+</html>

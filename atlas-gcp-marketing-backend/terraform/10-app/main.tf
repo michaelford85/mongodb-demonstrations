@@ -1,0 +1,203 @@
+locals {
+  foundation = data.terraform_remote_state.foundation.outputs
+  db         = "marketing"
+}
+
+# --- Per-region NAT for the loadtest jobs -----------------------------------
+# Each loadtest region egresses through its own static NAT IP, which is also
+# added to the Atlas access list.
+
+# The VPC itself is created in 00-foundation; loadtest regions attach to it.
+data "google_compute_network" "vpc" {
+  name = "marketing-demo-vpc"
+}
+
+resource "google_compute_subnetwork" "loadtest_subnet" {
+  for_each      = toset(var.loadtest_regions)
+  name          = "loadtest-subnet-${each.key}"
+  ip_cidr_range = "10.20.0.0/28"
+  region        = each.key
+  network       = data.google_compute_network.vpc.id
+}
+
+resource "google_compute_router" "loadtest_router" {
+  for_each = toset(var.loadtest_regions)
+  name     = "loadtest-router-${each.key}"
+  region   = each.key
+  network  = data.google_compute_network.vpc.id
+}
+
+resource "google_compute_address" "loadtest_nat_ip" {
+  for_each = toset(var.loadtest_regions)
+  name     = "loadtest-nat-ip-${each.key}"
+  region   = each.key
+}
+
+resource "google_compute_router_nat" "loadtest_nat" {
+  for_each                           = toset(var.loadtest_regions)
+  name                               = "loadtest-nat-${each.key}"
+  router                             = google_compute_router.loadtest_router[each.key].name
+  region                             = each.key
+  nat_ip_allocate_option             = "MANUAL_ONLY"
+  nat_ips                            = [google_compute_address.loadtest_nat_ip[each.key].id]
+  source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
+  subnetwork {
+    name                    = google_compute_subnetwork.loadtest_subnet[each.key].name
+    source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
+  }
+}
+
+# Every loadtest egress IP goes on the Atlas access list.
+resource "mongodbatlas_project_ip_access_list" "loadtest_nat" {
+  for_each   = toset(var.loadtest_regions)
+  project_id = local.foundation.project_id
+  cidr_block = google_compute_address.loadtest_nat_ip[each.key].address
+  comment    = "loadtest egress ${each.key}"
+}
+
+# --- Cloud Run service: API + UI --------------------------------------------
+
+resource "google_cloud_run_v2_service" "api" {
+  name     = "marketing-api"
+  location = var.gcp_region
+  template {
+    service_account = local.foundation.api_service_account
+    scaling {
+      min_instance_count = var.cloud_run_min_instances
+      max_instance_count = var.cloud_run_max_instances
+    }
+    containers {
+      image = var.app_image
+      env {
+        name  = "DEMO_MODE"
+        value = "gcp"
+      }
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.gcp_project_id
+      }
+      env {
+        name  = "MAX_POOL_SIZE"
+        value = "10" # keep pools small to avoid connection storms at scale-out
+      }
+      env {
+        name  = "IN_COUNTRY_MONGODB_URI"
+        value = "secretref:in-country-uri"
+      }
+    }
+    # Direct VPC egress through the region's Cloud NAT, so Atlas only sees
+    # the single static egress IP.
+    vpc_access {
+      network_interfaces {
+        network    = data.google_compute_network.vpc.name
+        subnetwork = "marketing-demo-subnet"
+      }
+      egress = "ALL_TRAFFIC"
+    }
+  }
+  depends_on = [google_project_service.run]
+}
+
+resource "google_project_service" "run" {
+  project = var.gcp_project_id
+  service = "run.googleapis.com"
+}
+
+# --- Cloud Run jobs ----------------------------------------------------------
+
+resource "google_cloud_run_v2_job" "seed" {
+  name     = "seed"
+  location = var.gcp_region
+  template {
+    template {
+      service_account = local.foundation.jobs_service_account
+      containers {
+        image   = var.app_image
+        command = ["python"]
+        args    = ["/app/seed/seed.py", "--scale", "medium"]
+        env {
+          name  = "MONGODB_URI"
+          value = "secretref:mongodb-uri"
+        }
+        env {
+          name  = "GCP_PROJECT_ID"
+          value = var.gcp_project_id
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
+  name     = "sync-bq-to-atlas"
+  location = var.gcp_region
+  template {
+    template {
+      service_account = local.foundation.jobs_service_account
+      containers {
+        image = var.sync_image
+        env {
+          name  = "MONGODB_URI"
+          value = "secretref:mongodb-uri"
+        }
+        env {
+          name  = "GCP_PROJECT_ID"
+          value = var.gcp_project_id
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_run_v2_job" "loadtest" {
+  for_each = toset(var.loadtest_regions)
+  name     = "loadtest-${each.key}"
+  location = each.key
+  template {
+    template {
+      service_account = local.foundation.jobs_service_account
+      containers {
+        image = var.loadtest_image
+        env {
+          name  = "LOADTEST_REGION"
+          value = each.key
+        }
+        env {
+          name  = "MONGODB_URI"
+          value = "secretref:mongodb-uri"
+        }
+        env {
+          name  = "API_BASE"
+          value = "https://${google_cloud_run_v2_service.api.uri}"
+        }
+      }
+      # egress through this region's NAT IP
+      vpc_access {
+        network_interfaces {
+          network    = data.google_compute_network.vpc.name
+          subnetwork = google_compute_subnetwork.loadtest_subnet[each.key].name
+        }
+        egress = "ALL_TRAFFIC"
+      }
+    }
+  }
+}
+
+# --- Cloud Scheduler: sync every 15 min, paused by default -------------------
+
+resource "google_cloud_scheduler_job" "sync" {
+  name     = "sync-bq-to-atlas-schedule"
+  region   = var.gcp_region
+  paused   = var.sync_paused
+  schedule = var.sync_schedule
+  retry_config {
+    retry_count = 1
+  }
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/chapters/3/run"
+    oidc_token {
+      service_account_email = local.foundation.jobs_service_account
+    }
+  }
+}

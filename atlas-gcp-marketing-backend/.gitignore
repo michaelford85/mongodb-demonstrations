@@ -1,0 +1,26 @@
+# Terraform
+*.tfstate*
+.terraform/
+*.tfvars
+!*.tfvars.example
+
+# Environment / credentials
+.env
+*.key
+*-account*.json
+service-account*.json
+!**/*.example
+
+# Load test output
+loadtest/results/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Local helper files
+mongocryptd.pid
+.DS_Store
+local_data/
