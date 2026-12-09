@@ -51,7 +51,7 @@ resource "google_compute_router_nat" "loadtest_nat" {
 resource "mongodbatlas_project_ip_access_list" "loadtest_nat" {
   for_each   = toset(var.loadtest_regions)
   project_id = local.foundation.project_id
-  cidr_block = google_compute_address.loadtest_nat_ip[each.key].address
+  cidr_block = "${google_compute_address.loadtest_nat_ip[each.key].address}/32"
   comment    = "loadtest egress ${each.key}"
 }
 

@@ -94,7 +94,7 @@ resource "mongodbatlas_cloud_backup_schedule" "in_country" {
 
 resource "mongodbatlas_project_ip_access_list" "nat" {
   project_id = var.atlas_project_id
-  cidr_block = google_compute_address.nat_ip.address
+  cidr_block = "${google_compute_address.nat_ip.address}/32"
   comment    = "Cloud Run egress via Cloud NAT (${var.gcp_region})"
 }
 
