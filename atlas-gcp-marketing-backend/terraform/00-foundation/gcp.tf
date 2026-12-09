@@ -196,6 +196,13 @@ resource "google_project_iam_member" "api_run_developer" {
   member  = "serviceAccount:${google_service_account.api.email}"
 }
 
+# the API unwraps per-country CSFLE master keys at runtime
+resource "google_project_iam_member" "api_kms_decrypter" {
+  project = var.gcp_project_id
+  role    = "roles/cloudkms.cryptoKeyDecrypter"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
 # running the sync (queries + inserts) needs jobs.create for API and jobs SAs
 resource "google_project_iam_member" "api_bq_job_user" {
   project = var.gcp_project_id

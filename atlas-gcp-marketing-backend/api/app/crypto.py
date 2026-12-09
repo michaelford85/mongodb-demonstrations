@@ -46,12 +46,20 @@ def _country_master_key(country: str) -> bytes:
     if country in _MASTERS:
         return _MASTERS[country]
     try:
-        from google.cloud import secretmanager
-        client = secretmanager.SecretManagerServiceClient()
+        from google.cloud import secretmanager, kms
+        sm = secretmanager.SecretManagerServiceClient()
         name = (f"projects/{config.PROJECT_ID}/secrets/"
                 f"csfle-master-key-{country.lower()}/versions/latest")
-        _MASTERS[country] = client.access_secret_version(
-            request={"name": name}).payload.data
+        sealed = sm.access_secret_version(request={"name": name}).payload.data
+        # the secret stores KMS-encrypted ciphertext (see
+        # terraform/00-foundation gcp.tf); unwrap it with the country's
+        # Cloud KMS key at runtime, gated by IAM
+        key_name = (f"projects/{config.PROJECT_ID}/locations/{config.KMS_LOCATION}"
+                    f"/keyRings/{config.KMS_KEYRING}"
+                    f"/cryptoKeys/csfle-master-key-{country.lower()}")
+        kms_client = kms.KeyManagementServiceClient()
+        _MASTERS[country] = kms_client.decrypt(
+            request={"name": key_name, "ciphertext": sealed}).plaintext
     except Exception:
         _MASTERS[country] = _local_master_key(country)
     return _MASTERS[country]
