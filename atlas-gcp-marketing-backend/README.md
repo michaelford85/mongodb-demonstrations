@@ -113,9 +113,53 @@ The optional in-country cluster is enabled with
 
 ## Teardown warning
 
-`make destroy` **permanently deletes** both Atlas clusters (and all data),
+`make destroy` **permanently deletes** the Atlas cluster(s) (and all data),
 Cloud Run services/jobs, Cloud Scheduler, the VPC/NAT egress IPs, Secret
-Manager secrets, KMS key ring, and the BigQuery dataset. There is no undo.
+Manager secrets, KMS key versions, and the BigQuery dataset. There is no undo.
+
+### Verifying everything is gone
+
+After `make destroy`, audit leftovers:
+
+```bash
+make status    # lists any surviving Cloud Run, Compute, KMS, Scheduler resources
+```
+
+The first two passes of `make destroy` already handle the one asynchronous
+straggler: Direct VPC egress leaves a `serverless-ipv4-cloudrun-*` address
+reservation behind each Cloud Run service; it releases on Google's schedule
+(minutes to a few hours) and blocks subnet deletion until then. The destroy
+loop polls for up to 10 minutes; if it times out, just run `make destroy`
+again later.
+
+Two resources intentionally survive and are both free:
+
+- **The KMS key ring** — GCP never deletes key rings (GUI or API). The next
+  `make foundation` imports it automatically. Key *versions* are destroyed.
+- **Google's `default` network** in your project — not created by this demo.
+
+### Deleting the VPC and subnet in the console (optional)
+
+If you prefer the GUI over re-running `make destroy`:
+
+1. Open **VPC network → IP addresses** in the console. If a
+   `serverless-ipv4-cloudrun-*` address still exists, it cannot be deleted
+   yet — come back when its "in use by" reference is gone (then it deletes
+   with no prompt).
+2. **VPC network → VPC networks → `marketing-demo-vpc` → DELETE**. This
+   deletes the subnet(s) with it. If the subnet refuses with
+   `resourceInUseByAnotherResource`, the reservation from step 1 hasn't
+   released yet — wait and retry.
+
+After deleting anything manually in the console, clear Terraform's stale
+memory of it so the next `make foundation` starts clean:
+
+```bash
+cd terraform/00-foundation && rm -f terraform.tfstate terraform.tfstate.backup
+cd ../10-app          && rm -f terraform.tfstate terraform.tfstate.backup
+```
+
+(`.env` and `terraform.tfvars` must survive — they hold your credentials.)
 
 ## 15-minute demo script
 
