@@ -36,7 +36,7 @@ resource "mongodbatlas_advanced_cluster" "global" {
     zone_name = "AMER"
     region_configs {
       provider_name = "GCP"
-      region_name   = "US_CENTRAL1"
+      region_name   = "CENTRAL_US"
       priority      = 7
       electable_specs {
         instance_size = var.cluster_tier
@@ -48,7 +48,7 @@ resource "mongodbatlas_advanced_cluster" "global" {
     zone_name = "EU"
     region_configs {
       provider_name = "GCP"
-      region_name   = "EUROPE_WEST3"
+      region_name   = "EUROPE_WEST_3"
       priority      = 7
       electable_specs {
         instance_size = var.cluster_tier
@@ -60,7 +60,7 @@ resource "mongodbatlas_advanced_cluster" "global" {
     zone_name = "APAC"
     region_configs {
       provider_name = "GCP"
-      region_name   = "ASIA_SOUTH1"
+      region_name   = "ASIA_SOUTH_1"
       priority      = 7
       electable_specs {
         instance_size = var.cluster_tier
@@ -72,7 +72,7 @@ resource "mongodbatlas_advanced_cluster" "global" {
     zone_name = "AFRICA"
     region_configs {
       provider_name = "GCP"
-      region_name   = "AFRICA_SOUTH1"
+      region_name   = "AFRICA_SOUTH_1"
       priority      = 7
       electable_specs {
         instance_size = var.cluster_tier

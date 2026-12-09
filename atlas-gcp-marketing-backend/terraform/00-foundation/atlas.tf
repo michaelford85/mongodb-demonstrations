@@ -148,6 +148,8 @@ resource "mongodbatlas_database_user" "analyst" {
   username           = "analyst_${lower(each.key)}"
   password           = random_password.analyst_passwords[each.key].result
   auth_database_name = "admin"
+  # the custom role must exist before a user can reference it
+  depends_on = [mongodbatlas_custom_db_role.analyst]
   roles {
     role_name     = "analyst_${lower(each.key)}"
     database_name = "marketing"

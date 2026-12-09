@@ -27,9 +27,9 @@ variable "cluster_tier" {
 }
 
 variable "atlas_gcp_region_main" {
-  description = "Atlas region name for the main cluster (Atlas uses underscores, e.g. US_CENTRAL1)."
+  description = "Atlas region name for the main cluster. Atlas uses legacy GCP names: us-central1 = CENTRAL_US, europe-west3 = EUROPE_WEST_3, asia-south1 = ASIA_SOUTH_1."
   type        = string
-  default     = "US_CENTRAL1"
+  default     = "CENTRAL_US"
 }
 
 variable "enable_in_country_cluster" {
@@ -47,7 +47,7 @@ variable "in_country_code" {
 variable "atlas_gcp_region_in_country" {
   description = "Atlas region name for the in-country cluster."
   type        = string
-  default     = "EUROPE_WEST3"
+  default     = "EUROPE_WEST_3"
 }
 
 variable "developer_cidr" {

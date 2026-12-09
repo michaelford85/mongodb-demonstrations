@@ -103,8 +103,10 @@ resource "google_secret_manager_secret" "csfle_master_key" {
 # --- GCP: Cloud KMS, one key per demo country (CSFLE master keys) -----------
 
 resource "google_kms_key_ring" "ring" {
-  name     = "acme-marketing-demo"
-  location = var.gcp_region
+  # enabling the API and using it in the same apply needs an explicit edge
+  depends_on = [google_project_service.apis]
+  name       = "acme-marketing-demo"
+  location   = var.gcp_region
 }
 
 resource "google_kms_crypto_key" "country_key" {
