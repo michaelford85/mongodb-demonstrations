@@ -9,6 +9,12 @@ The pinned version is `mongodb-mcp-server@3.4.0` with
 
 ## 1. Two serving paths, and who builds a server instance
 
+**Summary: a new server instance is built per session on the 2025-era
+(sessionful) path, and per request on the 2026-07-28 (stateless) path.
+All instances on a replica share one process-wide MongoDB client and
+connection pool for the preconfigured connection. The request-id header
+is `x-request-id`.**
+
 `MCPHttpServer` splits traffic by protocol era
 (`@mongodb-js/mcp-http-runners/dist/mcpHttpServer.js:30-53`, `:147-157`):
 

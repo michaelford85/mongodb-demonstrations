@@ -39,6 +39,14 @@ JSON_HEADERS = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
 }
+# JSON response mode: servers started with MDB_MCP_HTTP_RESPONSE_TYPE=json
+# answer POSTs with plain JSON. In SSE response mode a direct (unproxied)
+# connection keeps the POST stream open for the transport's 30 s keep-alive
+# cycle and the tool response is delayed behind it (measured in the lab).
+JSON_ONLY_HEADERS = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+}
 CLIENT_NAME = "mcp-latency-lab-http"
 PROTOCOL_VERSION = "2025-06-18"
 

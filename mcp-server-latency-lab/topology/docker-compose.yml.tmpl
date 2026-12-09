@@ -30,7 +30,7 @@ x-mcp-env: &mcp-env
   MDB_MCP_EXTERNALLY_MANAGED_SESSIONS: "${MDB_MCP_EXTERNALLY_MANAGED_SESSIONS:-false}"
   MDB_MCP_MAX_SESSIONS: "${MDB_MCP_MAX_SESSIONS:-1000}"
   MDB_MCP_IDLE_TIMEOUT_MS: "${MDB_MCP_IDLE_TIMEOUT_MS:-600000}"
-  MDB_MCP_HTTP_RESPONSE_TYPE: "${MDB_MCP_HTTP_RESPONSE_TYPE:-sse}"
+  MDB_MCP_HTTP_RESPONSE_TYPE: "${MDB_MCP_HTTP_RESPONSE_TYPE:-json}"
   MDB_MCP_CONNECTION_STRING: "${ATLAS_URI_RO:?set ATLAS_URI_RO in .env}"
 
 x-mcp-build: &mcp-build
@@ -70,6 +70,11 @@ services:
              nginx -g 'daemon off;'"
 
   client:
-    image: python:3.12-slim
-    profiles: ["client"]   # only started for in-network client runs
+    build:
+      context: .
+      dockerfile: client.Dockerfile
+    image: mcp-latency-lab/client:latest
+    profiles: ["client"]   # only started for in-network vantage runs
     entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ..:/lab

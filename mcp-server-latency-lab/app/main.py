@@ -411,6 +411,36 @@ with tab_http:
         st.bar_chart(df_http)
         st.json(summaries_http, expanded=True)
 
+    st.subheader("Three-point timing (agent-hop attribution)")
+    st.caption(
+        "Renders offline from results/vantage-*.json: (a) in-network client "
+        "container → replica over plain HTTP, (b) same container through the "
+        "TLS proxy, (c) host through the proxy with one-way delay. "
+        "edge = b − a; distance = c − b."
+    )
+    try:
+        from analysis.summarize_vantage import summarize as summarize_vantage
+
+        vs = summarize_vantage(RESULTS)
+        if vs["three_point"]:
+            import pandas as pd
+
+            df_tp = pd.DataFrame(vs["three_point"])
+            st.dataframe(df_tp, use_container_width=True)
+            plot_rows = [r for r in vs["three_point"] if r["p50_ms"] is not None]
+            if plot_rows:
+                chart_df = pd.DataFrame({
+                    "p50": [r["p50_ms"] for r in plot_rows],
+                    "p95": [r["p95_ms"] for r in plot_rows],
+                }, index=[f"{r['label']}" for r in plot_rows])
+                st.bar_chart(chart_df)
+            if vs["layer_costs"]:
+                st.json(vs["layer_costs"], expanded=False)
+        else:
+            st.info("No vantage runs saved yet. Run scripts/run_hop_checks.sh.")
+    except Exception as exc:
+        st.warning(f"Vantage summary unavailable: {exc}")
+
     st.subheader("Request waterfall")
     st.caption(
         "Pick a request from a parsed timeline (analysis/parse_logs.py output saved "
