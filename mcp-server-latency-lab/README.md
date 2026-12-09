@@ -203,6 +203,36 @@ Results land in the gitignored `results/` folder (JSONL per call + summary
 JSON + CSV, with a secrets-free configuration snapshot). Compare saved runs
 in the app's Benchmark tab.
 
+## Running from a small EC2 instance
+
+For fair numbers (single-digit-ms driver baseline) and a stable network
+path, run the lab from an instance in the cluster's region:
+
+1. Launch an Ubuntu 22.04/24.04 instance in the cluster's region
+   (`t3.small` is enough for the default topology; `t3.medium` for
+   `DOC_SCALE=large`). Assign an **Elastic IP** so the address doesn't
+   rotate.
+2. Security group: SSH (22) from your IP only. Do **not** open 8443 or
+   8501 — reach the UI through SSH port-forwarding.
+3. Add the instance's IP (a `/32` is enough) to the Atlas project's IP
+   access list.
+4. On the instance:
+   ```bash
+   ./scripts/bootstrap_ec2.sh        # Docker, Node 22, deps, TLS, .env
+   # fill in the ATLAS_URI_* values in .env, then:
+   .venv/bin/python scripts/seed_atlas.py
+   .venv/bin/python -m bench run --status   # ping should be single-digit ms in-region
+   ./scripts/run_hop_checks.sh
+   ```
+5. View the UI locally: `ssh -L 8501:127.0.0.1:8501 <user>@<instance>` and
+   open `http://localhost:8501`.
+6. Cost note: a t3.small runs the lab for roughly a cent per hour; tear the
+   instance down when finished (the script is idempotent — relaunching and
+   re-running it reproduces the environment).
+
+The script never creates, modifies, or scales Atlas resources; the access
+list entry is the only Atlas-side step.
+
 ## HTTP topology (replicas behind a proxy)
 
 To reproduce a production-like deployment — several MCP server replicas
