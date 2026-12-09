@@ -62,7 +62,16 @@ destroy:
 	$(require_atlas)
 	@echo "This will permanently delete all Atlas clusters, Cloud Run resources and data."
 	@read -p "Type DESTROY to continue: " ok && [ "$$ok" = "DESTROY" ] || (echo "aborted"; exit 1)
-	$(call with_env,cd terraform/10-app && terraform destroy)
+	$(call with_env,cd terraform/10-app && terraform destroy) || true
+	@# Direct VPC egress leaves Google-managed 'serverless-ipv4-cloudrun-*'
+	@# address reservations that block subnet deletion; clear and retry once.
+	@set -a; . ./.env; set +a; \
+	for r in us-central1 europe-west3 asia-south1; do \
+	  for a in $$(gcloud compute addresses list --project "$$GCP_PROJECT_ID" --filter="name:serverless-ipv4-cloudrun AND region:$$r" --format='value(name)' 2>/dev/null); do \
+	    gcloud compute addresses delete "$$a" --region $$r --project "$$GCP_PROJECT_ID" -q 2>/dev/null || true; \
+	  done; \
+	done; sleep 20
+	$(call with_env,cd terraform/10-app && terraform destroy) || true
 	$(call with_env,cd terraform/00-foundation && terraform destroy)
 
 fmt:
