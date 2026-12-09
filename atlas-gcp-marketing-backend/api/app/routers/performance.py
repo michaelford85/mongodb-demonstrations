@@ -1,4 +1,5 @@
 """Chapter 1: performance at the sample workload."""
+import asyncio
 import random
 from datetime import datetime, timezone
 
@@ -53,14 +54,27 @@ async def run_loadtest(spec: dict = Body(default={})):
         return {"triggered": False, "saved": len(results),
                 "note": "simulated locally; on GCP this triggers the loadtest Cloud Run job"}
 
-    # GCP: run the headless Locust Cloud Run job and let IT write results.
+    # GCP: run the headless Locust Cloud Run job(s) in every region and let
+    # THEM write results; poll briefly so the demo button shows fresh numbers.
     try:
         from google.cloud import run_v2
         client = run_v2.JobsClient()
-        name = (f"projects/{os.environ['GCP_PROJECT_ID']}/locations/"
-                f"{regions[0]}/jobs/loadtest")
-        client.run_job(request={"name": name})
-        return {"triggered": True, "job": name}
+        project = os.environ["GCP_PROJECT_ID"]
+        jobs = [f"projects/{project}/locations/{r}/jobs/loadtest-{r}" for r in regions]
+        before = (await db["loadtest_results"].find_one({}, {"_id": 1, "at": 1},
+                                                         sort=[("at", -1)]) or {}).get("at")
+        for name in jobs:
+            client.run_job(request={"name": name})
+        # a run takes ~40s incl. image pull; wait up to 3 min for fresh rows
+        deadline = datetime.now(timezone.utc).timestamp() + 180
+        while datetime.now(timezone.utc).timestamp() < deadline:
+            await asyncio.sleep(10)
+            newer = await db["loadtest_results"].count_documents(
+                {"at": {"$gt": before}}) if before else \
+                await db["loadtest_results"].count_documents({})
+            if newer >= len(regions) * len(rates):
+                break
+        return {"triggered": True, "jobs": jobs}
     except Exception as exc:
         return {"triggered": False, "error": str(exc)}
 

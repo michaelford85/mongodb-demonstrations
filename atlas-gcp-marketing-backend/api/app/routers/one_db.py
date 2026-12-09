@@ -27,24 +27,30 @@ async def publish_campaign():
     async with await db.client.start_session() as session:
         async with session.start_transaction():
             now = datetime.now(timezone.utc)
-            res = await db["campaigns"].insert_one({
-                "country": "US", "region": "AMER", "name": "Soy Rust Watch 2026",
-                "status": "published", "channel": ["email", "web"],
-                "audience_segment_ids": [], "locales": ["en-US"],
-                "schedule": {"start": now, "end": now + timedelta(days=30)},
-                "metrics": {"sent": 0, "opens": 0, "clicks": 0, "conversions": 0},
-                "created_at": now, "updated_at": now,
-            }, session=session)
-            await db["landing_pages"].insert_one({
-                "country": "US", "region": "AMER", "campaign_id": res.inserted_id,
-                "slug": "soy-rust-watch", "locale": "en-US", "version": 1,
-                "status": "published", "blocks": BLOCK_SHAPES[0],
-                "seo": {"title": "Soy Rust Watch"},
-                "published_at": now,
-            }, session=session)
+            # re-publishing is idempotent: reuse the campaign if it exists
+            res = await db["campaigns"].find_one_and_update(
+                {"name": "Soy Rust Watch 2026", "country": "US"},
+                {"$set": {"status": "published", "updated_at": now},
+                 "$setOnInsert": {
+                     "region": "AMER", "channel": ["email", "web"],
+                     "audience_segment_ids": [], "locales": ["en-US"],
+                     "schedule": {"start": now, "end": now + timedelta(days=30)},
+                     "metrics": {"sent": 0, "opens": 0, "clicks": 0, "conversions": 0},
+                     "created_at": now}},
+                upsert=True, return_document=True, session=session)
+            # replace_one with upsert: the unique {country, slug, locale} index
+            # makes re-publishing safe inside the transaction
+            await db["landing_pages"].replace_one(
+                {"country": "US", "slug": "soy-rust-watch", "locale": "en-US"},
+                {"country": "US", "region": "AMER", "campaign_id": res["_id"],
+                 "slug": "soy-rust-watch", "locale": "en-US", "version": 1,
+                 "status": "published", "blocks": BLOCK_SHAPES[0],
+                 "seo": {"title": "Soy Rust Watch"},
+                 "published_at": now},
+                upsert=True, session=session)
     # Render into page_cache (the "Redis replacement")
     await render_cache("soy-rust-watch")
-    return {"published": True, "campaign_id": str(res.inserted_id)}
+    return {"published": True, "campaign_id": str(res["_id"])}
 
 
 @router.get("/landing-pages")

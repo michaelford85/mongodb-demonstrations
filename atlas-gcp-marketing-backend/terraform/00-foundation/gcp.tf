@@ -30,8 +30,8 @@ resource "google_compute_network" "vpc" {
 
 resource "google_compute_subnetwork" "subnet" {
   name = "marketing-demo-subnet"
-  # /24 so Direct VPC egress has enough ephemeral IPs for Cloud Run instances
-  ip_cidr_range = "10.10.0.0/24"
+  # /16 so repeated Cloud Run revisions never exhaust Direct VPC egress IPs
+  ip_cidr_range = "10.10.0.0/16"
   region        = var.gcp_region
   network       = google_compute_network.vpc.id
 }
@@ -186,6 +186,13 @@ resource "google_project_iam_member" "api_secret_accessor" {
 resource "google_project_iam_member" "api_bq_viewer" {
   project = var.gcp_project_id
   role    = "roles/bigquery.dataViewer"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+# chapter 1 triggers the loadtest Cloud Run job from the API
+resource "google_project_iam_member" "api_run_developer" {
+  project = var.gcp_project_id
+  role    = "roles/run.developer"
   member  = "serviceAccount:${google_service_account.api.email}"
 }
 

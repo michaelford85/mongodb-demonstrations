@@ -25,6 +25,7 @@ MONGODB_URI = os.environ["MONGODB_URI"]
 
 
 class MarketingUser(HttpUser):
+    host = os.environ.get("API_BASE", "http://localhost:8081")
     wait_time = between(0.01, 0.02)
 
     @task(8)
