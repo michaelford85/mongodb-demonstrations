@@ -37,15 +37,34 @@ def main() -> int:
     uri = config.atlas_uri_rw
     if uri:
         from pymongo import MongoClient
+        from pymongo.errors import OperationFailure
 
         client = MongoClient(uri, appname="mcp-latency-lab-cleanup")
         databases = client.list_database_names()
         if DATABASE not in databases:
             print(f"Database {DATABASE!r} not found on {redact_uri(uri)}; nothing to drop.")
         else:
-            client.drop_database(DATABASE)
-            print(f"Dropped database {DATABASE!r}.")
-        remaining = [db for db in client.list_database_names()]
+            try:
+                client.drop_database(DATABASE)
+                print(f"Dropped database {DATABASE!r}.")
+            except OperationFailure as exc:
+                # readWrite lacks dropDatabase (needs dbAdmin); dropping the
+                # demo collection is enough and stays inside the grant
+                if exc.code != 13:
+                    raise
+                print("dropDatabase not authorized for this user (readWrite); "
+                      "dropping the demo collection instead.")
+                db = client[DATABASE]
+                collections = db.list_collection_names()
+                if not collections:
+                    print(f"Database {DATABASE!r} has no collections.")
+                for name in collections:
+                    db.drop_collection(name)
+                    print(f"Dropped collection {DATABASE}.{name}.")
+                remaining_docs = sum(db[collection].estimated_document_count()
+                                     for collection in db.list_collection_names())
+                print(f"Remaining documents in {DATABASE!r}: {remaining_docs}")
+        remaining = client.list_database_names()
         print(f"Remaining databases on the cluster (untouched): {remaining}")
         client.close()
     else:
