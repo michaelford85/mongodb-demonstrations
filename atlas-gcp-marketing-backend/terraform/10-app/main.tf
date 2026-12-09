@@ -65,6 +65,9 @@ resource "google_cloud_run_v2_service" "api" {
   location = var.gcp_region
   # demo is disposable: never block `make app` replacements or `make destroy`
   deletion_protection = false
+  # public without IAM bindings: survives service replacements, unlike
+  # roles/run.invoker on allUsers (which IAM policies reset on replace)
+  invoker_iam_disabled = true
   template {
     service_account = local.foundation.api_service_account
     scaling {
@@ -241,12 +244,4 @@ resource "google_cloud_scheduler_job" "sync" {
       service_account_email = local.foundation.jobs_service_account
     }
   }
-}
-
-# Public, unauthenticated access to the demo UI/API.
-resource "google_cloud_run_v2_service_iam_member" "public" {
-  name     = google_cloud_run_v2_service.api.name
-  location = var.gcp_region
-  role     = "roles/run.invoker"
-  member   = "allUsers"
 }
