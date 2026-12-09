@@ -35,3 +35,9 @@ variable "sync_paused" {
   type        = bool
   default     = true
 }
+
+variable "enable_in_country_cluster" {
+  description = "Must match the foundation variable; injects the in-country connection string into the API."
+  type        = bool
+  default     = false
+}

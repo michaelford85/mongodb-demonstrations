@@ -29,8 +29,9 @@ resource "google_compute_network" "vpc" {
 }
 
 resource "google_compute_subnetwork" "subnet" {
-  name          = "marketing-demo-subnet"
-  ip_cidr_range = "10.10.0.0/28"
+  name = "marketing-demo-subnet"
+  # /24 so Direct VPC egress has enough ephemeral IPs for Cloud Run instances
+  ip_cidr_range = "10.10.0.0/24"
   region        = var.gcp_region
   network       = google_compute_network.vpc.id
 }
@@ -179,6 +180,26 @@ resource "google_project_iam_member" "api_secret_accessor" {
   project = var.gcp_project_id
   role    = "roles/secretmanager.secretAccessor"
   member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+# chapter 3 runs the BigQuery->Atlas sync inline, so the API reads the lake
+resource "google_project_iam_member" "api_bq_viewer" {
+  project = var.gcp_project_id
+  role    = "roles/bigquery.dataViewer"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+# running the sync (queries + inserts) needs jobs.create for API and jobs SAs
+resource "google_project_iam_member" "api_bq_job_user" {
+  project = var.gcp_project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_project_iam_member" "jobs_bq_job_user" {
+  project = var.gcp_project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.jobs.email}"
 }
 
 resource "google_project_iam_member" "jobs_secret_accessor" {

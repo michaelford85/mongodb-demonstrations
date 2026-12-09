@@ -16,7 +16,7 @@ def client():
 
 
 def test_healthz(client):
-    assert client.get("/healthz").json()["ok"] is True
+    assert client.get("/health").json()["ok"] is True
 
 
 def test_ch1_results(client):

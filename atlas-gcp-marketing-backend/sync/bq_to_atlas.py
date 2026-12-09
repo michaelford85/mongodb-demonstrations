@@ -33,13 +33,25 @@ def fetch_source_rows(config, limit: int = 500) -> list[dict]:
     if config.DEMO_MODE == "gcp" and config.PROJECT_ID:
         from google.cloud import bigquery
         client = bigquery.Client(project=config.PROJECT_ID)
+        since = state_watermark(config)
         sql = f"""
             SELECT * FROM `{config.PROJECT_ID}.{config.BQ_DATASET}.leads_export`
-            WHERE source_updated_at > @since
+            WHERE source_updated_at > TIMESTAMP '{since.strftime("%Y-%m-%d %H:%M:%S")}'
             ORDER BY source_updated_at
             LIMIT {limit}
         """
-        return [dict(r) for r in client.query(sql, job_config=None).result()]
+        return [dict(r) for r in client.query(sql).result()]
+
+
+def state_watermark(config) -> "datetime":
+    """Read the sync watermark without needing a DB connection."""
+    from pymongo import MongoClient
+    db = MongoClient(config.get_mongodb_uri() or config.MONGODB_URI,
+                     maxPoolSize=2)[
+        "marketing"]
+    s = db["sync_state"].find_one({"_id": "leads_export"}) or {}
+    wm = s.get("watermark", DEFAULT_WATERMARK)
+    return datetime.fromisoformat(wm) if isinstance(wm, str) else wm
     # Local fallback: JSONL in place of BigQuery
     path = config.LOCAL_BQ_FALLBACK_FILE
     rows = []

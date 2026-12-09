@@ -78,6 +78,15 @@ resource "google_cloud_run_v2_service" "api" {
         value = "gcp"
       }
       env {
+        name = "MONGODB_URI"
+        value_source {
+          secret_key_ref {
+            secret  = "mongodb-connection-string"
+            version = "latest"
+          }
+        }
+      }
+      env {
         name  = "GCP_PROJECT_ID"
         value = var.gcp_project_id
       }
@@ -85,9 +94,18 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "MAX_POOL_SIZE"
         value = "10" # keep pools small to avoid connection storms at scale-out
       }
-      env {
-        name  = "IN_COUNTRY_MONGODB_URI"
-        value = "secretref:in-country-uri"
+      # only injected when the in-country cluster is enabled
+      dynamic "env" {
+        for_each = var.enable_in_country_cluster ? [1] : []
+        content {
+          name = "IN_COUNTRY_MONGODB_URI"
+          value_source {
+            secret_key_ref {
+              secret  = "in-country-connection-string"
+              version = "latest"
+            }
+          }
+        }
       }
     }
     # Direct VPC egress through the region's Cloud NAT, so Atlas only sees
@@ -122,8 +140,13 @@ resource "google_cloud_run_v2_job" "seed" {
         command = ["python"]
         args    = ["/app/seed/seed.py", "--scale", "medium"]
         env {
-          name  = "MONGODB_URI"
-          value = "secretref:mongodb-connection-string"
+          name = "MONGODB_URI"
+          value_source {
+            secret_key_ref {
+              secret  = "mongodb-connection-string"
+              version = "latest"
+            }
+          }
         }
         env {
           name  = "GCP_PROJECT_ID"
@@ -144,8 +167,13 @@ resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
       containers {
         image = "${local.image_base}/sync:latest"
         env {
-          name  = "MONGODB_URI"
-          value = "secretref:mongodb-connection-string"
+          name = "MONGODB_URI"
+          value_source {
+            secret_key_ref {
+              secret  = "mongodb-connection-string"
+              version = "latest"
+            }
+          }
         }
         env {
           name  = "GCP_PROJECT_ID"
@@ -171,8 +199,13 @@ resource "google_cloud_run_v2_job" "loadtest" {
           value = each.key
         }
         env {
-          name  = "MONGODB_URI"
-          value = "secretref:mongodb-connection-string"
+          name = "MONGODB_URI"
+          value_source {
+            secret_key_ref {
+              secret  = "mongodb-connection-string"
+              version = "latest"
+            }
+          }
         }
         env {
           name  = "API_BASE"
@@ -208,4 +241,12 @@ resource "google_cloud_scheduler_job" "sync" {
       service_account_email = local.foundation.jobs_service_account
     }
   }
+}
+
+# Public, unauthenticated access to the demo UI/API.
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  name     = google_cloud_run_v2_service.api.name
+  location = var.gcp_region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }

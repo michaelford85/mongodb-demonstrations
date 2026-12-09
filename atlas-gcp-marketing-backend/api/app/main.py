@@ -32,7 +32,7 @@ async def index():
     return FileResponse(WEB_DIR / "index.html")
 
 
-@app.get("/healthz")
+@app.get("/health")
 async def healthz():
     await dbmod.db().command("ping")
     return {"ok": True}

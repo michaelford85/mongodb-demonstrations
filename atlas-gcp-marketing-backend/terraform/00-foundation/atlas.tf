@@ -16,6 +16,7 @@ resource "mongodbatlas_advanced_cluster" "main" {
   backup_enabled = true # cloud backup enabled for the demo
   # demo is disposable: never block `make destroy`
   termination_protection_enabled = false
+  paused                         = false
 
   replication_specs {
     region_configs {

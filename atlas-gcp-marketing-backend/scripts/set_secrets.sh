@@ -6,10 +6,11 @@
 # Terraform state, so this script assembles the full URI and versions the
 # secrets. Never prints credentials.
 set -euo pipefail
-cd "$(dirname "$0")/../terraform/00-foundation"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$SCRIPT_DIR/../terraform/00-foundation"
 
 # shellcheck disable=SC1091
-source ../.env 2>/dev/null || true
+source "$SCRIPT_DIR/../.env" 2>/dev/null || true
 
 if [ -n "${ATLAS_PROJECT_ID:-}" ]; then
   export TF_VAR_atlas_project_id="$ATLAS_PROJECT_ID"
@@ -24,31 +25,27 @@ fi
 echo "step 1/3: reading app_user password from terraform state..."
 # random_password stores the plaintext in tfstate (console prints
 # "(sensitive value)", so read the JSON directly).
-PASS=$(python3 - <<'PY'
-import json
+# password is percent-encoded (RFC 3986) so special characters don't break the URI
+URI=$(GCP_PROJECT="$GCP_PROJECT_ID" python3 - <<'PY'
+import json, os, subprocess
+from urllib.parse import quote_plus
 s = json.load(open("terraform.tfstate"))
-for r in s.get("resources", []):
-    if r["type"] == "random_password" and r["name"] == "app_password":
-        print(r["instances"][0]["attributes"]["result"])
+pw = next(r["instances"][0]["attributes"]["result"] for r in s.get("resources", [])
+          if r["type"] == "random_password" and r["name"] == "app_password")
+host = subprocess.run(["terraform", "output", "-raw", "main_cluster_connection_string"],
+                      capture_output=True, text=True, check=True).stdout.strip()
+host = host.removeprefix("mongodb+srv://")
+print(f"mongodb+srv://app_user:{quote_plus(pw)}@{host}/?retryWrites=true&w=majority")
 PY
 )
-if [ -z "$PASS" ]; then
+if [ -z "$URI" ]; then
   echo "ERROR: could not read app password from terraform state" >&2
   exit 1
 fi
 
-echo "step 2/3: reading cluster host from outputs..."
-HOST=$(terraform output -raw main_cluster_connection_string | sed 's#^mongodb+srv://##')
-if [ -z "$HOST" ]; then
-  echo "ERROR: main_cluster_connection_string output is empty" >&2
-  exit 1
-fi
-
-PROJECT="${GCP_PROJECT_ID:-${ATLAS_PROJECT_ID:+${GCP_PROJECT_ID}}}"
 PROJECT="${GCP_PROJECT_ID:?ERROR: set GCP_PROJECT_ID in .env}"
 
-echo "step 3/3: adding secret version in project $PROJECT..."
-URI="mongodb+srv://app_user:${PASS}@${HOST}/?retryWrites=true&w=majority"
+echo "step 2/3: adding secret version in project $PROJECT..."
 printf '%s' "$URI" | gcloud secrets versions add mongodb-connection-string --data-file=- --project "$PROJECT"
 echo "mongodb-connection-string secret version added."
 
