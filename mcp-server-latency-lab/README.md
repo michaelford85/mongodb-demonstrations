@@ -156,12 +156,30 @@ Credentials are never echoed; connection strings are redacted before logging
 
 ## Setup
 
+From scratch (clean cluster, empty `.env`) the whole lab is:
+
+```bash
+cd mcp-server-latency-lab
+npm ci                                  # installs mongodb-mcp-server@3.4.0 exactly (package-lock.json)
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env                    # fill in the three ATLAS_URI_* values (see "Manual Atlas steps")
+.venv/bin/python data/generate.py       # synthetic data (JSONL under data/generated/)
+.venv/bin/python scripts/seed_atlas.py  # bulk-load + indexes (~10 min at ~25 ms RTT)
+.venv/bin/python -m bench run --modes driver_warm,driver_find_plus_count,mcp_warm_stdio,mcp_cold
+./scripts/run_topology_matrix.sh 20     # HTTP topology experiments 1-6 (~20 min)
+.venv/bin/streamlit run app/main.py     # Status / Benchmark / HTTP topology tabs
+.venv/bin/python scripts/cleanup_demo.py --confirm   # when done
+```
+
+Each step is detailed below.
+
 ```bash
 cd mcp-server-latency-lab
 npm ci                 # installs mongodb-mcp-server@3.4.0 exactly (package-lock.json)
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env   # then fill in ATLAS_URI_RW / ATLAS_URI_RO
+cp .env.example .env   # then fill in ATLAS_URI_RW / ATLAS_URI_RO / ATLAS_URI_CLEANUP
 ```
 
 ## Seed the data
