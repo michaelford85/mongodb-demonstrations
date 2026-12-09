@@ -34,7 +34,12 @@ def main() -> int:
         return 1
 
     config = LabConfig.load()
-    uri = config.atlas_uri_rw
+    # prefer the dedicated cleanup identity (dbAdmin makes dropDatabase work);
+    # falls back to ATLAS_URI_RW, which covers the collection-level fallback
+    uri = config.atlas_uri_cleanup
+    if uri and uri is config.atlas_uri_rw:
+        print("note: ATLAS_URI_CLEANUP unset; using ATLAS_URI_RW (dropDatabase may "
+              "be unauthorized — the collection-level fallback covers that).")
     if uri:
         from pymongo import MongoClient
         from pymongo.errors import OperationFailure

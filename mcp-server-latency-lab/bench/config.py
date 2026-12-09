@@ -52,6 +52,7 @@ class ConfigError(ValueError):
 class LabConfig:
     atlas_uri_rw: str | None
     atlas_uri_ro: str | None
+    atlas_uri_cleanup: str | None
     ro_fell_back_to_rw: bool = field(default=False, repr=False)
 
     mcp_server_version: str = MCP_SERVER_VERSION_DEFAULT
@@ -89,6 +90,7 @@ class LabConfig:
 
         ro = env.get("ATLAS_URI_RO", "").strip() or None
         rw = env.get("ATLAS_URI_RW", "").strip() or None
+        cleanup = env.get("ATLAS_URI_CLEANUP", "").strip() or None
         fell_back = False
         if ro is None and rw is not None:
             fell_back = True
@@ -128,6 +130,7 @@ class LabConfig:
         return cls(
             atlas_uri_rw=rw,
             atlas_uri_ro=ro,
+            atlas_uri_cleanup=cleanup or rw,
             ro_fell_back_to_rw=fell_back,
             mcp_server_version=env.get("MCP_SERVER_VERSION", "").strip() or MCP_SERVER_VERSION_DEFAULT,
             mcp_launch_mode=launch_mode,

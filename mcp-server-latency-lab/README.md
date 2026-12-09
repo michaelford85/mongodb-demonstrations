@@ -117,8 +117,9 @@ Copy `.env.example` to `.env` and set:
 
 | Variable | Purpose |
 | --- | --- |
-| `ATLAS_URI_RW` | Seeding/cleanup only; `readWrite` on `mcp_latency_lab` |
+| `ATLAS_URI_RW` | Seeding + driver fallback; `readWrite` on `mcp_latency_lab` |
 | `ATLAS_URI_RO` | MCP server + driver benchmark; `read` on `mcp_latency_lab`. Falls back to `ATLAS_URI_RW` with a visible warning if unset |
+| `ATLAS_URI_CLEANUP` | Optional dedicated cleanup identity (`dbAdmin` on `mcp_latency_lab` makes `dropDatabase` work; `readWrite` suffices for the collection-level fallback). Falls back to `ATLAS_URI_RW` |
 | `MCP_SERVER_VERSION` | Exact pinned npm version (`3.4.0`) |
 | `MCP_LAUNCH_MODE` | `local_bin` (default) or `npx` |
 | `MCP_TRANSPORT` | `stdio` (default) or `http`; HTTP binds to 127.0.0.1 only — `0.0.0.0` is refused |

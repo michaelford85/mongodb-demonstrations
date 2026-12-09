@@ -12,7 +12,7 @@ def clean_env(monkeypatch):
 
     monkeypatch.setattr(bench.config, "load_dotenv", lambda *a, **k: None)
     for key in [
-        "ATLAS_URI_RW", "ATLAS_URI_RO", "MCP_TRANSPORT", "MCP_HTTP_HOST", "MCP_LAUNCH_MODE",
+        "ATLAS_URI_RW", "ATLAS_URI_RO", "ATLAS_URI_CLEANUP", "MCP_TRANSPORT", "MCP_HTTP_HOST", "MCP_LAUNCH_MODE",
         "MCP_READ_ONLY", "MCP_INDEX_CHECK", "MCP_DISABLED_TOOLS", "MCP_MAX_DOCUMENTS_PER_QUERY",
         "MCP_MAX_BYTES_PER_QUERY", "MCP_QUERY_COUNT_TIMEOUT_MS", "MCP_TIMEOUT_MS",
         "MCP_DISABLE_UNTRUSTED_DATA_WARNING", "MCP_TELEMETRY", "MCP_LOGGERS", "MCP_LOG_PATH",
