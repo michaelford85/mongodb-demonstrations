@@ -63,6 +63,8 @@ resource "mongodbatlas_project_ip_access_list" "loadtest_nat" {
 resource "google_cloud_run_v2_service" "api" {
   name     = "marketing-api"
   location = var.gcp_region
+  # demo is disposable: never block `make app` replacements or `make destroy`
+  deletion_protection = false
   template {
     service_account = local.foundation.api_service_account
     scaling {
@@ -109,8 +111,9 @@ resource "google_project_service" "run" {
 # --- Cloud Run jobs ----------------------------------------------------------
 
 resource "google_cloud_run_v2_job" "seed" {
-  name     = "seed"
-  location = var.gcp_region
+  name                = "seed"
+  location            = var.gcp_region
+  deletion_protection = false
   template {
     template {
       service_account = local.foundation.jobs_service_account
@@ -132,8 +135,9 @@ resource "google_cloud_run_v2_job" "seed" {
 }
 
 resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
-  name     = "sync-bq-to-atlas"
-  location = var.gcp_region
+  name                = "sync-bq-to-atlas"
+  location            = var.gcp_region
+  deletion_protection = false
   template {
     template {
       service_account = local.foundation.jobs_service_account
@@ -153,9 +157,10 @@ resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
 }
 
 resource "google_cloud_run_v2_job" "loadtest" {
-  for_each = toset(var.loadtest_regions)
-  name     = "loadtest-${each.key}"
-  location = each.key
+  for_each            = toset(var.loadtest_regions)
+  name                = "loadtest-${each.key}"
+  location            = each.key
+  deletion_protection = false
   template {
     template {
       service_account = local.foundation.jobs_service_account
