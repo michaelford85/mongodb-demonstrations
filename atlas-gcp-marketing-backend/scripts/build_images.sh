@@ -10,13 +10,22 @@ TAG="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}"
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 BUILD_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 
-# Cloud Build stages sources in gs://PROJECT_cloudbuild; the build service
-# account needs object access there (idempotent grant).
+# Cloud Build stages sources in gs://PROJECT_cloudbuild, pushes to Artifact
+# Registry and writes logs; grant the build service account what it needs
+# (idempotent).
 gcloud projects add-iam-policy-binding "$PROJECT" \
   --member "serviceAccount:${BUILD_SA}" \
   --role roles/storage.objectAdmin \
+  --condition=None -q >/dev/null 2>&1 || true
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member "serviceAccount:${BUILD_SA}" \
+  --role roles/artifactregistry.writer \
+  --condition=None -q >/dev/null 2>&1 || true
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member "serviceAccount:${BUILD_SA}" \
+  --role roles/logging.logWriter \
   --condition=None -q >/dev/null 2>&1 || \
-  echo "(note: could not grant storage.objectAdmin to ${BUILD_SA}; if the build fails with storage.objects.get denied, grant it manually)"
+  echo "(note: could not grant the build SA storage/artifactregistry/logging roles; if the build fails on push or logs, grant roles/storage.objectAdmin, roles/artifactregistry.writer and roles/logging.logWriter to ${BUILD_SA} manually)"
 
 for svc in api sync loadtest; do
   echo "=== building ${svc} ==="
