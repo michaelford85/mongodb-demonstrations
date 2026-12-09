@@ -1,5 +1,5 @@
 output "project_id" {
-  value = mongodbatlas_project.main.id
+  value = var.atlas_project_id
 }
 
 output "main_cluster_connection_string" {

@@ -15,7 +15,7 @@ terraform {
   }
 }
 
-variable "atlas_org_id" { type = string }
+variable "atlas_project_id" { type = string }
 variable "project_id" { type = string }
 variable "cluster_tier" {
   type    = string

@@ -18,7 +18,7 @@ Key points:
 ```bash
 cd terraform/examples/global-cluster
 terraform init
-terraform apply -var atlas_org_id=... -var project_id=...
+terraform apply -var atlas_project_id=...
 ```
 
 All names and data in this demo are fictional.

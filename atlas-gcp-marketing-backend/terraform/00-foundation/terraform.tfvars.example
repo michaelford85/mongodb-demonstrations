@@ -1,4 +1,5 @@
-# atlas_org_id is set via TF_VAR_atlas_org_id in .env (sourced before make)
+# atlas_project_id is set via TF_VAR_atlas_project_id in .env (sourced before make);
+# it must be an EXISTING Atlas project — project-level API keys cannot create projects.
 gcp_project_id         = "REPLACE_WITH_GCP_PROJECT_ID"
 gcp_region             = "us-central1"
 cluster_tier           = "M10"

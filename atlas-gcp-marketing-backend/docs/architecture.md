@@ -40,8 +40,10 @@ who can read it.**
 
 1. **Placement** — one single-region Atlas cluster in the same GCP region as
    Cloud Run holds most countries. An optional second, small "in-country"
-   cluster in its own Atlas project (Terraform `enable_in_country_cluster`,
-   off by default) isolates a regulated jurisdiction.
+   cluster (Terraform `enable_in_country_cluster`, off by default) isolates a
+   regulated jurisdiction. In production it belongs in its own Atlas project;
+   this demo uses project-level API keys, so it deploys the extra cluster in
+   the same project and isolates it via app-side routing.
 2. **Access control** — enforced in three layers:
    - the app's data-access layer (`api/app/isolation.py`) rejects cross-country
      requests before MongoDB sees them;

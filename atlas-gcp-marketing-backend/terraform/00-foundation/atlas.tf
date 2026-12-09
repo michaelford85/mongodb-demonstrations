@@ -1,21 +1,16 @@
-# --- Atlas: projects -------------------------------------------------------
+# --- Atlas: existing project ------------------------------------------------
+# This demo uses PROJECT-level Atlas API keys, so it does not create projects.
+# atlas_project_id points at an existing Atlas project you can create clusters in.
 
-resource "mongodbatlas_project" "main" {
-  name   = var.project_name
-  org_id = var.atlas_org_id
-}
-
-resource "mongodbatlas_project" "in_country" {
-  count  = var.enable_in_country_cluster ? 1 : 0
-  name   = "${var.project_name}-${lower(var.in_country_code)}-incountry"
-  org_id = var.atlas_org_id
+locals {
+  atlas_project_id = var.atlas_project_id
 }
 
 # --- Atlas: clusters -------------------------------------------------------
 
 # Single-region cluster, same GCP region as Cloud Run. Holds most countries.
 resource "mongodbatlas_advanced_cluster" "main" {
-  project_id     = mongodbatlas_project.main.id
+  project_id     = var.atlas_project_id
   name           = "${var.project_name}-main"
   cluster_type   = "REPLICASET"
   backup_enabled = true # cloud backup enabled for the demo
@@ -33,11 +28,13 @@ resource "mongodbatlas_advanced_cluster" "main" {
   }
 }
 
-# Optional in-country cluster for the regulated jurisdiction, in its own
-# Atlas project so its data is administratively isolated as well.
+# Optional in-country cluster for the regulated jurisdiction.
+# In production it would sit in its own Atlas project for administrative
+# isolation; that requires org-level API keys, so this demo deploys it in the
+# same project (separate cluster, its own region, app-side routing only).
 resource "mongodbatlas_advanced_cluster" "in_country" {
   count          = var.enable_in_country_cluster ? 1 : 0
-  project_id     = mongodbatlas_project.in_country[0].id
+  project_id     = var.atlas_project_id
   name           = "${var.project_name}-in-country"
   cluster_type   = "REPLICASET"
   backup_enabled = true
@@ -57,7 +54,7 @@ resource "mongodbatlas_advanced_cluster" "in_country" {
 
 # Cloud backup schedule for both clusters (continuous backup demo config).
 resource "mongodbatlas_cloud_backup_schedule" "main" {
-  project_id               = mongodbatlas_project.main.id
+  project_id               = var.atlas_project_id
   cluster_name             = mongodbatlas_advanced_cluster.main.name
   reference_hour_of_day    = 12
   reference_minute_of_hour = 0
@@ -75,7 +72,7 @@ resource "mongodbatlas_cloud_backup_schedule" "main" {
 
 resource "mongodbatlas_cloud_backup_schedule" "in_country" {
   count                    = var.enable_in_country_cluster ? 1 : 0
-  project_id               = mongodbatlas_project.in_country[0].id
+  project_id               = var.atlas_project_id
   cluster_name             = mongodbatlas_advanced_cluster.in_country[0].name
   reference_hour_of_day    = 12
   reference_minute_of_hour = 0
@@ -96,13 +93,13 @@ resource "mongodbatlas_cloud_backup_schedule" "in_country" {
 # Never 0.0.0.0/0.
 
 resource "mongodbatlas_project_ip_access_list" "nat" {
-  project_id = mongodbatlas_project.main.id
+  project_id = var.atlas_project_id
   cidr_block = google_compute_address.nat_ip.address
   comment    = "Cloud Run egress via Cloud NAT (${var.gcp_region})"
 }
 
 resource "mongodbatlas_project_ip_access_list" "developer" {
-  project_id = mongodbatlas_project.main.id
+  project_id = var.atlas_project_id
   cidr_block = var.developer_cidr
   comment    = "developer_cidr variable"
 }
@@ -111,7 +108,7 @@ resource "mongodbatlas_project_ip_access_list" "developer" {
 
 resource "mongodbatlas_custom_db_role" "analyst" {
   for_each   = toset(var.analyst_example_countries)
-  project_id = mongodbatlas_project.main.id
+  project_id = var.atlas_project_id
   role_name  = "analyst_${lower(each.key)}"
 
   # find ONLY on this country's view. Placement decides where data is stored;
@@ -126,7 +123,7 @@ resource "mongodbatlas_custom_db_role" "analyst" {
 }
 
 resource "mongodbatlas_database_user" "app" {
-  project_id         = mongodbatlas_project.main.id
+  project_id         = var.atlas_project_id
   username           = "app_user"
   password           = random_password.app_password.result
   auth_database_name = "admin"
@@ -147,7 +144,7 @@ resource "random_password" "app_password" {
 
 resource "mongodbatlas_database_user" "analyst" {
   for_each           = toset(var.analyst_example_countries)
-  project_id         = mongodbatlas_project.main.id
+  project_id         = var.atlas_project_id
   username           = "analyst_${lower(each.key)}"
   password           = random_password.analyst_passwords[each.key].result
   auth_database_name = "admin"

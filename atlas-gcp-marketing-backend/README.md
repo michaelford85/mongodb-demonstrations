@@ -62,7 +62,7 @@ set -a; source .env; set +a
 
 `.env.example` documents every variable:
 
-- **Atlas** — `ATLAS_ORG_ID` (exported to Terraform as `TF_VAR_atlas_org_id`),
+- **Atlas** — project-level API keys work; `ATLAS_PROJECT_ID` (exported to Terraform as `TF_VAR_atlas_project_id`) must point at an **existing** Atlas project,
   and either `MONGODB_ATLAS_PUBLIC_KEY` / `MONGODB_ATLAS_PRIVATE_KEY` or the
   service-account pair `MONGODB_ATLAS_CLIENT_ID` / `MONGODB_ATLAS_CLIENT_SECRET`.
 - **GCP** — `GCP_PROJECT_ID`; prefer `gcloud auth application-default login`

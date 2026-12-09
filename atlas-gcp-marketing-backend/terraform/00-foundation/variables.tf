@@ -1,5 +1,5 @@
-variable "atlas_org_id" {
-  description = "Atlas organization ID (required)."
+variable "atlas_project_id" {
+  description = "ID of the EXISTING Atlas project to create clusters in (required; project-level API keys)."
   type        = string
 }
 
@@ -33,7 +33,7 @@ variable "atlas_gcp_region_main" {
 }
 
 variable "enable_in_country_cluster" {
-  description = "Optional second, small cluster in its own Atlas project for a regulated jurisdiction. Off by default."
+  description = "Optional second, small cluster for a regulated jurisdiction. Same Atlas project (project-level keys); production would use a dedicated project. Off by default."
   type        = bool
   default     = false
 }

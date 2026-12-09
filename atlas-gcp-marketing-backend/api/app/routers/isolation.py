@@ -92,7 +92,7 @@ async def placement():
         "in_country": {
             "country": config.IN_COUNTRY_CODE.upper(),
             "region": os_env("IN_COUNTRY_REGION", "europe-west3"),
-            "note": "regulated jurisdiction isolated in its own Atlas project",
+            "note": "regulated jurisdiction isolated on a separate cluster in its own region",
         } if config.IN_COUNTRY_URI else None,
         "message": ("placement decides where data is stored; access control and "
                     "encryption decide who can read it"),
