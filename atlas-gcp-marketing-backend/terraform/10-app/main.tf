@@ -1,6 +1,8 @@
 locals {
   foundation = data.terraform_remote_state.foundation.outputs
   db         = "marketing"
+  # images are derived from the project id, so no image URLs to edit in tfvars
+  image_base = "${var.gcp_region}-docker.pkg.dev/${var.gcp_project_id}/marketing-demo"
 }
 
 # --- Per-region NAT for the loadtest jobs -----------------------------------
@@ -13,9 +15,10 @@ data "google_compute_network" "vpc" {
 }
 
 resource "google_compute_subnetwork" "loadtest_subnet" {
-  for_each      = toset(var.loadtest_regions)
-  name          = "loadtest-subnet-${each.key}"
-  ip_cidr_range = "10.20.0.0/28"
+  for_each = toset(var.loadtest_regions)
+  name     = "loadtest-subnet-${each.key}"
+  # unique /28 per region: 10.20.0.0/28, 10.20.0.16/28, ...
+  ip_cidr_range = cidrsubnet("10.20.0.0/16", 4, index(var.loadtest_regions, each.key))
   region        = each.key
   network       = data.google_compute_network.vpc.id
 }
@@ -67,7 +70,7 @@ resource "google_cloud_run_v2_service" "api" {
       max_instance_count = var.cloud_run_max_instances
     }
     containers {
-      image = var.app_image
+      image = "${local.image_base}/api:latest"
       env {
         name  = "DEMO_MODE"
         value = "gcp"
@@ -112,7 +115,7 @@ resource "google_cloud_run_v2_job" "seed" {
     template {
       service_account = local.foundation.jobs_service_account
       containers {
-        image   = var.app_image
+        image   = "${local.image_base}/api:latest"
         command = ["python"]
         args    = ["/app/seed/seed.py", "--scale", "medium"]
         env {
@@ -135,7 +138,7 @@ resource "google_cloud_run_v2_job" "sync_bq_to_atlas" {
     template {
       service_account = local.foundation.jobs_service_account
       containers {
-        image = var.sync_image
+        image = "${local.image_base}/sync:latest"
         env {
           name  = "MONGODB_URI"
           value = "secretref:mongodb-connection-string"
@@ -157,7 +160,7 @@ resource "google_cloud_run_v2_job" "loadtest" {
     template {
       service_account = local.foundation.jobs_service_account
       containers {
-        image = var.loadtest_image
+        image = "${local.image_base}/loadtest:latest"
         env {
           name  = "LOADTEST_REGION"
           value = each.key

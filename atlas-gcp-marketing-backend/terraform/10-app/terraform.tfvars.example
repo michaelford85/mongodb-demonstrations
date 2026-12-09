@@ -1,7 +1,4 @@
 gcp_project_id      = "REPLACE_WITH_GCP_PROJECT_ID"
 gcp_region          = "us-central1"
-app_image           = "us-central1-docker.pkg.dev/PROJECT/marketing-demo/api:latest"
-loadtest_image      = "us-central1-docker.pkg.dev/PROJECT/marketing-demo/loadtest:latest"
-sync_image          = "us-central1-docker.pkg.dev/PROJECT/marketing-demo/sync:latest"
 loadtest_regions    = ["us-central1", "europe-west3", "asia-south1"]
 sync_paused         = true

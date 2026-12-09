@@ -13,21 +13,6 @@ variable "loadtest_regions" {
   default     = ["us-central1", "europe-west3", "asia-south1"]
 }
 
-variable "app_image" {
-  description = "API image reference in Artifact Registry (from `make build`)."
-  type        = string
-}
-
-variable "loadtest_image" {
-  description = "Loadtest image reference in Artifact Registry."
-  type        = string
-}
-
-variable "sync_image" {
-  description = "Sync job image reference in Artifact Registry."
-  type        = string
-}
-
 variable "cloud_run_min_instances" {
   description = "Keep 0-1 min instances in the demo to control cold starts; see README on connection storms."
   type        = number
