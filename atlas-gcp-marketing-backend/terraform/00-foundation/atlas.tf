@@ -155,8 +155,10 @@ resource "mongodbatlas_database_user" "analyst" {
   # the custom role must exist before a user can reference it
   depends_on = [mongodbatlas_custom_db_role.analyst]
   roles {
+    # custom roles must be scoped to the admin database on the user record;
+    # the marketing scoping is enforced by the role's own resources
     role_name     = "analyst_${lower(each.key)}"
-    database_name = "marketing"
+    database_name = "admin"
   }
 }
 
