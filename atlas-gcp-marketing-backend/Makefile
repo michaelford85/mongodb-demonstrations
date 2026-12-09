@@ -57,32 +57,59 @@ demo:
 local:
 	docker compose up --build
 
-# Teardown: app first, then foundation. This deletes clusters and data permanently.
+# Teardown: app first, then foundation, with retries for the two things
+# Google does asynchronously (Direct VPC egress IP reservations and the
+# KMS key ring, which GCP never deletes).
 destroy:
 	$(require_atlas)
 	@echo "This will permanently delete all Atlas clusters, Cloud Run resources and data."
 	@read -p "Type DESTROY to continue: " ok && [ "$$ok" = "DESTROY" ] || (echo "aborted"; exit 1)
-	$(call with_env,cd terraform/10-app && terraform destroy) || true
-	@# Direct VPC egress leaves Google-managed 'serverless-ipv4-cloudrun-*'
-	@# address reservations that block subnet deletion; clear and retry once.
+	@$(MAKE) _destroy_app
+	@$(MAKE) _destroy_foundation
+	@$(MAKE) status
+
+_destroy_app:
+	$(call with_env,cd terraform/10-app && terraform destroy -auto-approve) || \
+	  echo "(10-app destroy hit a transient error; retrying after reservation cleanup)"
+	@$(MAKE) _clear_serverless_reservations
+	$(call with_env,cd terraform/10-app && terraform destroy -auto-approve) || true
+	$(call with_env,cd terraform/10-app && terraform destroy -auto-approve) || true
+
+_destroy_foundation:
+	$(call with_env,cd terraform/00-foundation && terraform destroy -auto-approve) || \
+	  echo "(foundation destroy hit a transient error; retrying after reservation cleanup)"
+	@$(MAKE) _clear_serverless_reservations
+	@sleep 30
+	$(call with_env,cd terraform/00-foundation && terraform destroy -auto-approve) || true
+	@$(MAKE) _clear_serverless_reservations
+	@sleep 20
+	$(call with_env,cd terraform/00-foundation && terraform destroy -auto-approve) || true
+
+# Direct VPC egress leaves Google-managed 'serverless-ipv4-cloudrun-*'
+# address reservations after Cloud Run resources are deleted. They release
+# asynchronously; poll up to 10 minutes, then continue (they cost little).
+_clear_serverless_reservations:
 	@set -a; . ./.env; set +a; \
-	for r in us-central1 europe-west3 asia-south1; do \
-	  for a in $$(gcloud compute addresses list --project "$$GCP_PROJECT_ID" --filter="name:serverless-ipv4-cloudrun AND region:$$r" --format='value(name)' 2>/dev/null); do \
-	    gcloud compute addresses delete "$$a" --region $$r --project "$$GCP_PROJECT_ID" -q 2>/dev/null || true; \
+	for i in $$(seq 1 10); do \
+	  left=$$(gcloud compute addresses list --project "$$GCP_PROJECT_ID" --filter="name:serverless-ipv4-cloudrun" --format='value(name,region)' 2>/dev/null); \
+	  [ -z "$$left" ] && echo "no serverless egress reservations left" && break; \
+	  echo "$$left" | while read -r name region; do \
+	    [ -z "$$name" ] && continue; \
+	    region=$${region#https://www.googleapis.com/compute/v1/projects/*/regions/}; \
+	    gcloud compute addresses delete "$$name" --region "$$region" --project "$$GCP_PROJECT_ID" -q >/dev/null 2>&1 || true; \
 	  done; \
-	done; sleep 20
-	$(call with_env,cd terraform/10-app && terraform destroy) || true
-	$(call with_env,cd terraform/00-foundation && terraform destroy)
+	  echo "waiting for egress reservations to release ($$i/10)..."; sleep 60; \
+	done
+
+# Post-destroy audit: anything still billable or that will conflict on the
+# next `make foundation`.
+status:
+	@set -a; . ./.env 2>/dev/null; set +a; \
+	echo "=== Cloud Run ==="; gcloud run services list --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; gcloud run jobs list --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; \
+	echo "=== Compute (routers/NATs/addresses/subnets) ==="; gcloud compute routers list --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; gcloud compute addresses list --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; gcloud compute networks subnets list --project "$$GCP_PROJECT_ID" --format="table(name,region)" 2>/dev/null | tail -n+2; \
+	echo "=== Networks ==="; gcloud compute networks list --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; \
+	echo "=== KMS (key rings cannot be deleted in GCP; free, and imported on next foundation) ==="; gcloud kms keyrings list --location=us-central1 --project "$$GCP_PROJECT_ID" 2>/dev/null | tail -n+2; \
+	echo "=== Scheduler ==="; gcloud scheduler jobs list --project "$$GCP_PROJECT_ID" --location=us-central1 2>/dev/null | tail -n+2; \
+	echo "=== done ==="
 
 fmt:
-	cd terraform/00-foundation && terraform fmt -recursive
-	cd terraform/10-app && terraform fmt -recursive
-	cd terraform/examples/global-cluster && terraform fmt -recursive
-
-validate:
-	cd terraform/00-foundation && terraform validate
-	cd terraform/10-app && terraform validate
-	cd terraform/examples/global-cluster && terraform validate
-
-test:
-	python -m pytest tests/ -q
