@@ -43,7 +43,9 @@
         read/write — one single-region Atlas cluster serves all four regions. Here we test 10x
         peak headroom (1,500 ops/sec) and show cross-continent latency from the client's side.</div>
       <div class="card">
-        <button class="act" @click="runLoadtest()">Run load test (5 / 150 / 1,500 ops/sec)</button>
+        <button class="act" @click="runLoadtest()" :disabled="loadtestRunning">
+          <span x-text="loadtestRunning ? 'Running... (jobs in 3 regions, ~1 min)' : 'Run load test (5 / 150 / 1,500 ops/sec)'"></span>
+        </button>
         <div style="margin-top:12px" x-show="loadtest.length">
           <table>
             <tr><th>Source region</th><th>Target ops/sec</th><th>Throughput</th>
@@ -144,7 +146,7 @@ BigQuery      Postgres + Redis           (operational data,
 <script>
 function demo() {
   return {
-    tab: 1, loadtest: [], userC: 'DE', targetC: 'BR', readResult: '',
+    tab: 1, loadtest: [], loadtestRunning: false, userC: 'DE', targetC: 'BR', readResult: '',
     analyst: '', decrypted: '', placementInfo: {}, syncResult: '', changes: [],
     oneDbResult: '',
     async init() { await this.refreshLoadtest(); },
@@ -153,9 +155,17 @@ function demo() {
       this.loadtest = r.results;
     },
     async runLoadtest() {
-      await fetch('/chapters/1/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
-      await new Promise(res => setTimeout(res, 1500));
-      await this.refreshLoadtest();
+      if (this.loadtestRunning) return;
+      this.loadtestRunning = true;
+      try {
+        await fetch('/chapters/1/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+        // jobs take ~50-75s incl. image pull; poll for fresh rows
+        for (let i = 0; i < 18; i++) {
+          await new Promise(res => setTimeout(res, 10000));
+          await this.refreshLoadtest();
+          if (this.loadtest.some(r => r.source === 'locust' && Date.parse(r.at) > Date.now() - 120000)) break;
+        }
+      } finally { this.loadtestRunning = false; }
     },
     async tryRead() {
       const r = await fetch(`/chapters/2/leads/${this.targetC}`, {headers: {'X-User-Country': this.userC}});

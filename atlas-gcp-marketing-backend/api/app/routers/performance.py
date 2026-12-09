@@ -65,16 +65,8 @@ async def run_loadtest(spec: dict = Body(default={})):
                                                          sort=[("at", -1)]) or {}).get("at")
         for name in jobs:
             client.run_job(request={"name": name})
-        # a run takes ~40s incl. image pull; wait up to 3 min for fresh rows
-        deadline = datetime.now(timezone.utc).timestamp() + 180
-        while datetime.now(timezone.utc).timestamp() < deadline:
-            await asyncio.sleep(10)
-            newer = await db["loadtest_results"].count_documents(
-                {"at": {"$gt": before}}) if before else \
-                await db["loadtest_results"].count_documents({})
-            if newer >= len(regions) * len(rates):
-                break
-        return {"triggered": True, "jobs": jobs}
+        # return immediately; the UI polls /results for fresh rows
+        return {"triggered": True, "jobs": jobs, "poll": True}
     except Exception as exc:
         return {"triggered": False, "error": str(exc)}
 
