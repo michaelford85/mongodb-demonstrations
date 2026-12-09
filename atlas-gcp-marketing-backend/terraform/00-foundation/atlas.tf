@@ -14,6 +14,8 @@ resource "mongodbatlas_advanced_cluster" "main" {
   name           = "${var.project_name}-main"
   cluster_type   = "REPLICASET"
   backup_enabled = true # cloud backup enabled for the demo
+  # demo is disposable: never block `make destroy`
+  termination_protection_enabled = false
 
   replication_specs {
     region_configs {
@@ -38,6 +40,8 @@ resource "mongodbatlas_advanced_cluster" "in_country" {
   name           = "${var.project_name}-in-country"
   cluster_type   = "REPLICASET"
   backup_enabled = true
+  # demo is disposable: never block `make destroy`
+  termination_protection_enabled = false
 
   replication_specs {
     region_configs {

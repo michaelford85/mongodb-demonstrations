@@ -29,6 +29,8 @@ resource "mongodbatlas_advanced_cluster" "global" {
   name           = "acme-ag-marketing-global"
   cluster_type   = "SHARDED"
   backup_enabled = true
+  # reference example; keep it tear-downable
+  termination_protection_enabled = false
 
   # Zones follow the future shard key {region: 1, country: 1, _id: 1}:
   # one zone per demo region so a country's shards live in its region.
