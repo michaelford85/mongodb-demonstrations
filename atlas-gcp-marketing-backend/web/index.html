@@ -50,7 +50,7 @@
           <table>
             <tr><th>Source region</th><th>Target ops/sec</th><th>Throughput</th>
                 <th>p50 ms</th><th>p95 ms</th><th>p99 ms</th></tr>
-            <template x-for="r in loadtest" :key="r.region + r.target_ops_sec">
+            <template x-for="r in loadtest" :key="r.region + '-' + r.target_ops_sec + '-' + r.at">
               <tr><td x-text="r.region"></td><td x-text="r.target_ops_sec"></td>
                   <td x-text="r.throughput_ops_sec"></td><td x-text="r.p50_ms"></td>
                   <td x-text="r.p95_ms"></td><td x-text="r.p99_ms"></td></tr>

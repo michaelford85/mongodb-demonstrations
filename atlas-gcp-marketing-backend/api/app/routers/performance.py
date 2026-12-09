@@ -74,9 +74,10 @@ async def run_loadtest(spec: dict = Body(default={})):
 @router.get("/results")
 async def results():
     db = dbmod.db()
-    docs = []
-    async for d in db["loadtest_results"].find({}, {"_id": 0}).sort("at", -1).limit(60):
-        d["at"] = str(d.get("at"))
-        docs.append(d)
+    docs = {}
+    async for d in db["loadtest_results"].find({}, {"_id": 0}).sort("at", -1).limit(120):
+        d["at"] = d["at"].isoformat() if hasattr(d.get("at"), "isoformat") else str(d.get("at"))
+        # keep only the newest row per (region, target rate); Safari-safe ISO dates
+        docs.setdefault((d["region"], d["target_ops_sec"]), d)
     # Most recent saved run is always shown, so a live run is never required.
-    return {"results": list(reversed(docs))}
+    return {"results": list(docs.values())}
