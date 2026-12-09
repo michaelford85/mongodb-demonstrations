@@ -75,6 +75,7 @@ services:
       dockerfile: client.Dockerfile
     image: mcp-latency-lab/client:latest
     profiles: ["client"]   # only started for in-network vantage runs
-    entrypoint: ["sleep", "infinity"]
+    # `command` (not entrypoint) so `docker compose run client <cmd>` overrides it
+    command: ["sleep", "infinity"]
     volumes:
       - ..:/lab
