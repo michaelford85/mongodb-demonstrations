@@ -29,7 +29,8 @@ def test_tool_spans_measures_executing_to_executed(tmp_path):
     _process_log(p, first_ms=600, warm_ms=40, warm_n=3)
     spans = tool_spans(load_events(p))
     assert len(spans) == 4
-    assert spans[0] == 5.0  # all spans measure the fixed 5 ms gap in the fixture
+    assert spans[0] == 600.0  # first span honors first_ms (the dial + call)
+    assert all(s == 5.0 for s in spans[1:])  # warm spans use the fixed 5 ms gap
 
 
 def test_process_report_distinguishes_cold_and_warm(tmp_path):
