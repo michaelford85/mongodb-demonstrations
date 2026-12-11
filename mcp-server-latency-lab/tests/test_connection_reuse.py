@@ -15,9 +15,8 @@ def _process_log(path, first_ms: float, warm_ms: float, warm_n: int, start=0):
     lines = [_line(start, 1002002, "Telemetry is disabled.", "I")]
     t = start + 30
     lines.append(_line(t, 1000002, "Server with version 3.4.0 started", "I"))
-    t += first_ms
     lines.append(_line(t, 1003001, "Executing tool find"))
-    lines.append(_line(t + 5, 1003001, "Executed tool find"))
+    lines.append(_line(t + first_ms, 1003001, "Executed tool find"))
     for i in range(warm_n):
         t += warm_ms
         lines.append(_line(t, 1003001, "Executing tool find"))
@@ -70,6 +69,6 @@ def test_reuse_summary_counts_processes(tmp_path):
     assert summary["processes_with_tool_calls"] == 2
     assert summary["one_call_processes"] == 1
     assert summary["long_lived_processes"] == 1
-    assert summary["first_call_p50_ms"] == 570.0
-    assert summary["warm_mean_p50_ms"] == 30.0
-    assert summary["reuse_savings_ms"] == 540.0
+    assert summary["first_call_p50_ms"] == 600.0
+    assert summary["warm_mean_p50_ms"] == 5.0
+    assert summary["reuse_savings_ms"] == 595.0
