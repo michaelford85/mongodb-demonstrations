@@ -63,7 +63,10 @@ def layer_costs(by_label: dict[str, dict]) -> dict:
     if innet and edge:
         costs["edge_p50_ms"] = round(edge["summary"]["p50_ms"] - innet["summary"]["p50_ms"], 3)
         costs["edge_p95_ms"] = round(edge["summary"]["p95_ms"] - innet["summary"]["p95_ms"], 3)
-    remotes = {r["delay_ms"]: r for label, r in by_label.items() if r.get("vantage") == "remote"}
+    # only the dedicated remote-distance runs count here; other vantage=remote
+    # labels (keepalive/newtls comparisons) share the delay and would pollute it
+    remotes = {r["delay_ms"]: r for label, r in by_label.items()
+               if r.get("vantage") == "remote" and label.startswith("remote-d")}
     if edge and remotes:
         costs["distance"] = {
             f"d{d}": {
